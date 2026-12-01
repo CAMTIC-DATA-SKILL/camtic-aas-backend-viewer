@@ -6,6 +6,8 @@ import re
 from datetime import datetime
 from typing import Any, Optional
 
+from .equipment_kind import NON_AXIS_KINDS
+
 JOINT_RE = re.compile(r"(?:^|[.\-_])J([1-6])(?:[.\-_]|$)", re.I)
 CART_NAMES = {
     "x": "X",
@@ -43,6 +45,11 @@ def _as_number(value: Any) -> Optional[float]:
         except ValueError:
             return None
     return None
+
+
+def _is_discrete(item: dict[str, Any], value: Any) -> bool:
+    """bool 값(또는 as_bool 변환)이면 이산신호. 그래프에서 0/1 계단선으로 그린다."""
+    return isinstance(value, bool) or item.get("transform") == "as_bool"
 
 
 def _leaf(path: str, ident: str) -> str:
@@ -101,6 +108,7 @@ def frame_from_mapping(
     connected: bool,
     package_id: str = "",
     aas_id: str = "",
+    equipment_kind: str = "",
 ) -> dict[str, Any]:
     series: list[dict[str, Any]] = []
     snapshot: dict[str, Any] = {}
@@ -142,11 +150,14 @@ def frame_from_mapping(
                 "semanticId": item.get("semanticId"),
                 "value": numeric,
                 "displayValue": value,
+                "discrete": _is_discrete(item, value),
                 "nodeId": item.get("nodeId"),
             }
         )
-        _fill_joint(joint, path, ident, numeric)
-        _fill_cartesian(cart, path, ident, numeric)
+        # AMR/PLC 는 축 개념이 없다. 리프 이름(X, Y…)만으로 로봇 직교 차트에 넣으면 잘못 표시된다.
+        if equipment_kind not in NON_AXIS_KINDS:
+            _fill_joint(joint, path, ident, numeric)
+            _fill_cartesian(cart, path, ident, numeric)
 
     return {
         "packageId": package_id,
@@ -154,6 +165,7 @@ def frame_from_mapping(
         "timestamp": timestamp or datetime.now().isoformat(timespec="seconds"),
         "seq": None,
         "online": bool(connected),
+        "equipmentType": equipment_kind or None,
         "snapshot": snapshot,
         "series": series,
         "joint": joint or None,

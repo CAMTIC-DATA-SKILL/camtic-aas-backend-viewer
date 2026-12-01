@@ -29,6 +29,7 @@ const state = {
   filter: "",
   liveSource: null,
   statusUntil: 0,
+  editMode: false,
 };
 
 const $ = (id) => document.getElementById(id);
@@ -242,9 +243,252 @@ function matchesFilter(node, query) {
   return haystack.some((text) => text && String(text).toLowerCase().includes(query));
 }
 
-function renderNode(node, depth, query) {
+function editingProperty(node) {
+  return Boolean(state.editMode && node.modelType === "Property" && node.submodelId && node.path);
+}
+
+function editKey(node) {
+  return `${node.submodelId}\n${node.path}`;
+}
+
+function isBooleanType(valueType) {
+  return valueType === "xs:boolean" || valueType === "boolean";
+}
+
+const IEC_DATA_TYPES = [
+  "DATE", "STRING", "STRING_TRANSLATABLE", "INTEGER_MEASURE", "INTEGER_COUNT", "INTEGER_CURRENCY",
+  "REAL_MEASURE", "REAL_COUNT", "REAL_CURRENCY", "BOOLEAN", "IRI", "IRDI", "RATIONAL",
+  "RATIONAL_MEASURE", "TIME", "TIMESTAMP", "HTML", "BLOB", "FILE",
+];
+
+function conceptFieldOf(key) {
+  if (key === "단위") return { field: "unit", label: "단위" };
+  if (key === "데이터 타입") return { field: "dataType", label: "데이터 타입" };
+  const match = /^개념 이름 \((.+)\)$/.exec(key);
+  if (match) return { field: "preferredName", lang: match[1], label: key };
+  return null;
+}
+
+function propertyValueControl(node) {
+  const saved = node.value ?? "";
+  const attrs = {
+    className: "value-edit",
+    "data-edit-key": editKey(node),
+    "data-saved": saved,
+    "aria-label": `${labelOf(node)} 값`,
+    title: "Enter 또는 저장. Esc는 취소, 비우면 값을 지웁니다.",
+    autocomplete: "off",
+    onclick: (event) => event.stopPropagation(),
+    onkeydown: (event) => {
+      if (event.key === "Enter") {
+        event.preventDefault();
+        commitPropertyValue(node, event.currentTarget);
+      } else if (event.key === "Escape") {
+        event.currentTarget.value = event.currentTarget.dataset.saved ?? "";
+        event.currentTarget.classList.remove("is-error");
+      }
+    },
+  };
+  if (isBooleanType(node.valueType)) {
+    const select = el(
+      "select",
+      attrs,
+      el("option", { value: "" }, "(비움)"),
+      el("option", { value: "true" }, "true"),
+      el("option", { value: "false" }, "false"),
+    );
+    select.value = saved;
+    return select;
+  }
+  const numeric = /int|long|short|byte|decimal|double|float|integer/i.test(node.valueType || "");
+  return el("input", {
+    ...attrs,
+    type: "text",
+    inputmode: numeric ? "decimal" : null,
+    value: saved,
+    spellcheck: "false",
+    placeholder: node.valueType || "value",
+  });
+}
+
+function findSubmodel(submodelId) {
+  const submodels = [
+    ...(state.tree?.shells || []).flatMap((shell) => shell.submodels || []),
+    ...(state.tree?.orphanSubmodels || []),
+  ];
+  return submodels.find((submodel) => submodel.id === submodelId) || null;
+}
+
+function applySubmodelRevision(node, result) {
+  if (!result.version && !result.revision) return;
+  const submodel = findSubmodel(node.submodelId);
+  const admin = {
+    ...(submodel?.administration || node.submodelAdministration || {}),
+    version: result.version,
+    revision: result.revision,
+  };
+  if (submodel) submodel.administration = admin;
+  node.submodelAdministration = admin;
+}
+
+function conceptFieldControl(saved, spec) {
+  const attrs = {
+    className: "value-edit",
+    "data-saved": saved,
+    "aria-label": spec.label,
+    title: "Enter 또는 저장. Esc는 취소합니다.",
+    autocomplete: "off",
+    onclick: (event) => event.stopPropagation(),
+    onkeydown: (event) => {
+      if (event.key === "Enter") {
+        event.preventDefault();
+        event.currentTarget.closest(".detail-value-edit")?.querySelector("button")?.click();
+      } else if (event.key === "Escape") {
+        event.currentTarget.value = event.currentTarget.dataset.saved ?? "";
+        event.currentTarget.classList.remove("is-error");
+      }
+    },
+  };
+  if (spec.field !== "dataType") {
+    return el("input", { ...attrs, type: "text", value: saved, spellcheck: "false" });
+  }
+  const select = el(
+    "select",
+    attrs,
+    el("option", { value: "" }, "(비움)"),
+    IEC_DATA_TYPES.map((name) => el("option", { value: name }, name)),
+  );
+  select.value = IEC_DATA_TYPES.includes(saved) ? saved : "";
+  return select;
+}
+
+async function commitConceptField(node, input, spec) {
+  if (!state.editMode || !input || !spec) return;
+  const saved = input.dataset.saved ?? "";
+  if (input.value === saved) {
+    input.classList.remove("is-error");
+    return;
+  }
+  const concept = conceptOf(node);
+  if (!concept?.id || input.dataset.inflight === input.value) return;
+  const submitted = input.value;
+  input.dataset.inflight = submitted;
+  input.classList.add("is-saving");
+  input.classList.remove("is-error");
+  try {
+    const result = await fetchJson(`${apiBase(state.packageId)}/concepts`, {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        conceptId: concept.id,
+        field: spec.field,
+        lang: spec.lang,
+        value: submitted === "" ? null : submitted,
+        submodelId: node.submodelId,
+        path: node.path,
+      }),
+    });
+    concept.preferredName = result.preferredName || {};
+    concept.unit = result.unit;
+    concept.dataType = result.dataType;
+    if (result.version) {
+      concept.administration = {
+        ...(concept.administration || {}),
+        version: result.version,
+        revision: result.revision,
+      };
+    }
+    node.revisions = result.history || node.revisions || [];
+    renderDetail(node);
+    state.statusUntil = Date.now() + 2500;
+    setLiveStatus(
+      result.changed
+        ? `${spec.label} 변경을 반영했습니다. 개념 ${result.version} / 개정 ${result.revision}`
+        : `${spec.label} 내용이 같아 개정하지 않았습니다.`,
+    );
+  } catch (error) {
+    input.classList.add("is-error");
+    state.statusUntil = Date.now() + 5000;
+    setLiveStatus(error.message, true);
+  } finally {
+    if (input.dataset.inflight === submitted) input.dataset.inflight = "";
+    input.classList.remove("is-saving");
+  }
+}
+
+function reflectStoredValue(node) {
+  const row = document.querySelector(`#tree li[data-tree-key="${CSS.escape(treeKeyOf(node))}"] > .row`);
+  const valueEl = row?.querySelector(".value");
+  if (!valueEl || hasLiveValue(node)) return;
+  valueEl.textContent = node.value ?? "";
+}
+
+function formatRevisionTime(iso) {
+  const date = new Date(iso);
+  if (Number.isNaN(date.getTime())) return iso || "";
+  return date.toLocaleString("ko-KR", { hour12: false });
+}
+
+async function commitPropertyValue(node, input) {
+  if (!state.editMode || !input) return;
+  const saved = input.dataset.saved ?? "";
+  if (input.value === saved) {
+    input.classList.remove("is-error");
+    return;
+  }
+  if (input.dataset.inflight === input.value) return;
+  if (!state.packageId || !node.submodelId || !node.path) {
+    state.statusUntil = Date.now() + 4000;
+    setLiveStatus("이 Property의 위치를 찾지 못했습니다.", true);
+    input.classList.add("is-error");
+    return;
+  }
+  const submitted = input.value;
+  input.dataset.inflight = submitted;
+  input.classList.add("is-saving");
+  input.classList.remove("is-error");
+  try {
+    const result = await fetchJson(`${apiBase(state.packageId)}/properties`, {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        submodelId: node.submodelId,
+        path: node.path,
+        value: submitted === "" ? null : submitted,
+      }),
+    });
+    const canonical = result.value == null ? "" : String(result.value);
+    node.value = result.value;
+    node.revisions = result.history || node.revisions || [];
+    applySubmodelRevision(node, result);
+    input.dataset.saved = canonical;
+    input.classList.remove("is-error");
+    reflectStoredValue(node);
+    renderDetail(node);
+    state.statusUntil = Date.now() + 2500;
+    setLiveStatus(
+      result.changed
+        ? `${labelOf(node)} 값을 반영했습니다. 서브모델 ${result.version} / 개정 ${result.revision}`
+        : `${labelOf(node)} 값이 같아 개정하지 않았습니다.`,
+    );
+  } catch (error) {
+    input.classList.add("is-error");
+    state.statusUntil = Date.now() + 5000;
+    setLiveStatus(error.message, true);
+  } finally {
+    if (input.dataset.inflight === submitted) input.dataset.inflight = "";
+    input.classList.remove("is-saving");
+  }
+}
+
+function renderNode(node, depth, query, submodel = null) {
+  const sm = node.modelType === "Submodel" ? node : submodel;
+  if (sm && node !== sm) {
+    node.submodelId = sm.id;
+    node.submodelAdministration = sm.administration || null;
+  }
   const childNodes = childrenOf(node)
-    .map((child) => renderNode(child, depth + 1, query))
+    .map((child) => renderNode(child, depth + 1, query, sm))
     .filter(Boolean);
   if (query && !childNodes.length && !matchesFilter(node, query)) return null;
 
@@ -357,6 +601,7 @@ function selectNode(node, row) {
   state.selectedRow = row;
   state.selectedNode = node;
   renderDetail(node);
+  if (node.modelType === "Property") refreshPropertyHistory(node);
 }
 
 function langRows(label, langStrings) {
@@ -380,6 +625,7 @@ function renderDetail(node) {
     ["valueType", node.valueType],
   ];
 
+  const editing = editingProperty(node);
   if (hasLiveValue(node)) {
     rows.push(
       ["liveValue", node.liveValue == null ? "null" : String(node.liveValue)],
@@ -393,6 +639,12 @@ function renderDetail(node) {
     rows.push(["min", node.min], ["max", node.max]);
   } else if (node.modelType !== "AssetAdministrationShell" && node.modelType !== "Submodel") {
     rows.push(["value", node.value]);
+  }
+  if (node.modelType === "Property" && node.submodelAdministration) {
+    rows.push(
+      ["submodelVersion", node.submodelAdministration.version],
+      ["submodelRevision", node.submodelAdministration.revision],
+    );
   }
 
   rows.push(
@@ -432,6 +684,20 @@ function renderDetail(node) {
       ["단위", concept.unit],
       ["데이터 타입", concept.dataType],
     );
+    if (concept.administration) {
+      rows.push(
+        ["개념 버전", concept.administration.version],
+        ["개념 개정", concept.administration.revision],
+      );
+    }
+  }
+  if (editing && concept) {
+    for (const lang of ["ko", "en"]) {
+      const key = `개념 이름 (${lang})`;
+      if (!rows.some(([label]) => label === key)) rows.push([key, concept.preferredName?.[lang] ?? ""]);
+    }
+    if (!rows.some(([label]) => label === "단위")) rows.push(["단위", concept.unit ?? ""]);
+    if (!rows.some(([label]) => label === "데이터 타입")) rows.push(["데이터 타입", concept.dataType ?? ""]);
   }
 
   const links = [];
@@ -451,19 +717,136 @@ function renderDetail(node) {
   const thumbnail = asset?.thumbnail?.url;
   const isImageFile = node.modelType === "File" && node.url && (node.contentType || "").startsWith("image/");
 
+  const editHint = !state.editMode
+    ? null
+    : editing
+      ? el("p", { className: "edit-hint" }, "값, 개념 이름, 단위, 데이터 타입을 고치고 저장하면 AASX에 반영되고 개정 번호가 올라갑니다.")
+      : el("p", { className: "edit-hint" }, "수정 모드는 Property의 값과 개념 정보만 바꿀 수 있습니다.");
+
+  const visibleRows = rows.filter(([key, value]) => {
+    if (editing && (key === "value" || key === "templateValue" || conceptFieldOf(key))) return true;
+    return value != null && value !== "";
+  });
+
   $("detail").replaceChildren(
-    el("h3", {}, labelOf(node)),
-    links.length ? el("div", { className: "links" }, links) : null,
-    thumbnail ? el("img", { src: thumbnail, alt: "asset thumbnail" }) : null,
-    isImageFile ? el("img", { src: node.url, alt: node.idShort }) : null,
+    ...[
+      el("h3", {}, labelOf(node)),
+      links.length ? el("div", { className: "links" }, links) : null,
+      editHint,
+      thumbnail ? el("img", { src: thumbnail, alt: "asset thumbnail" }) : null,
+      isImageFile ? el("img", { src: node.url, alt: node.idShort }) : null,
+      el(
+        "table",
+        {},
+        visibleRows.map(([key, value]) =>
+          el("tr", {}, el("th", {}, key), detailValueCell(node, key, value)),
+        ),
+      ),
+      node.modelType === "Property" ? revisionHistory(node) : null,
+    ].filter(Boolean),
+  );
+}
+
+function detailSaveButton(onSave) {
+  return el(
+    "button",
+    {
+      type: "button",
+      className: "btn-primary",
+      onclick: (event) => {
+        event.preventDefault();
+        event.stopPropagation();
+        const input = event.currentTarget.parentElement.querySelector(".value-edit");
+        onSave(input);
+      },
+    },
+    "저장",
+  );
+}
+
+function detailValueCell(node, key, value) {
+  const conceptSpec = conceptFieldOf(key);
+  const editableValue = editingProperty(node) && (key === "value" || key === "templateValue");
+  const editableConcept = Boolean(editingProperty(node) && conceptSpec && conceptOf(node));
+  if (!editableValue && !editableConcept) {
+    return el("td", { "data-field": key }, value == null ? "" : String(value));
+  }
+  const control = editableConcept
+    ? conceptFieldControl(value == null ? "" : String(value), conceptSpec)
+    : propertyValueControl(node);
+  return el(
+    "td",
+    { "data-field": key, className: "detail-value-cell" },
+    el(
+      "div",
+      { className: "detail-value-edit" },
+      control,
+      detailSaveButton((input) => {
+        if (editableConcept) commitConceptField(node, input, conceptSpec);
+        else commitPropertyValue(node, input);
+      }),
+    ),
+  );
+}
+
+function historyFieldLabel(entry) {
+  if (entry.field === "unit") return "단위";
+  if (entry.field === "dataType") return "데이터 타입";
+  if (entry.field === "preferredName") return `개념 이름 (${entry.lang || ""})`;
+  return "값";
+}
+
+function revisionHistory(node) {
+  const entries = node.revisions || [];
+  if (!entries.length) {
+    return el("p", { className: "edit-hint" }, "아직 이 Property의 수정 이력이 없습니다.");
+  }
+  return el(
+    "section",
+    { className: "revision-list" },
+    el("h4", {}, "수정 이력"),
     el(
       "table",
       {},
-      rows
-        .filter(([, value]) => value != null && value !== "")
-        .map(([key, value]) => el("tr", {}, el("th", {}, key), el("td", {}, String(value)))),
+      el(
+        "tr",
+        {},
+        el("th", {}, "개정"),
+        el("th", {}, "항목"),
+        el("th", {}, "값"),
+        el("th", {}, "이전 값"),
+        el("th", {}, "시각"),
+      ),
+      entries.slice(0, 8).map((entry) =>
+        el(
+          "tr",
+          {},
+          el("td", {}, `${entry.version || "-"} / ${entry.revision || "-"}`),
+          el("td", {}, historyFieldLabel(entry)),
+          el("td", {}, entry.value == null ? "(비움)" : String(entry.value)),
+          el("td", {}, entry.previous == null ? "(비움)" : String(entry.previous)),
+          el("td", {}, formatRevisionTime(entry.at)),
+        ),
+      ),
     ),
   );
+}
+
+let historyRequest = 0;
+
+async function refreshPropertyHistory(node) {
+  if (!state.packageId || !node.submodelId || !node.path) return;
+  const requestId = ++historyRequest;
+  try {
+    const params = new URLSearchParams({ submodelId: node.submodelId, path: node.path });
+    const data = await fetchJson(`${apiBase(state.packageId)}/properties/history?${params}`);
+    if (requestId !== historyRequest || state.selectedNode !== node) return;
+    node.revisions = data.entries || [];
+    if (document.activeElement?.classList?.contains("value-edit")) return;
+    renderDetail(node);
+  } catch (_) {
+    /* 이력은 값 조회를 막지 않는다 */
+  }
 }
 
 // -------------------------------------------------------------------- init
@@ -521,9 +904,7 @@ function stopLiveRefresh() {
 
 function applyLiveFrame(result) {
   applyLiveValues(result.values);
-  if (document.querySelector("#tree .row[data-live-key]")) updateLiveRowTexts();
-  else renderTree({ preserveOpen: true });
-  if (state.selectedNode) renderDetail(state.selectedNode);
+  refreshLiveDom();
   if (result.frame) window.LiveDashboard?.ingest?.(result.frame);
   window.RobotSim?.ingest?.(result);
   if (state.statusUntil && Date.now() < state.statusUntil) return;
@@ -605,6 +986,39 @@ async function tryLoadLiveValues({ silent = false, reconnect = false } = {}) {
   }
 }
 
+function refreshLiveDom() {
+  if (state.editMode) {
+    updateLiveRowTexts();
+    updateDetailLiveValue();
+    return;
+  }
+  if (document.querySelector("#tree .row[data-live-key]")) updateLiveRowTexts();
+  else renderTree({ preserveOpen: true });
+  if (state.selectedNode) renderDetail(state.selectedNode);
+}
+
+function updateDetailLiveValue() {
+  const cell = document.querySelector('#detail [data-field="liveValue"]');
+  if (!cell || !state.selectedNode || !hasLiveValue(state.selectedNode)) return;
+  const live = state.selectedNode.liveValue;
+  cell.textContent = live == null ? "null" : String(live);
+}
+
+function setEditMode(on) {
+  state.editMode = on && Boolean(selectedPackage() && !selectedPackage().error);
+  const button = $("edit-mode-btn");
+  if (button) {
+    button.setAttribute("aria-pressed", state.editMode ? "true" : "false");
+    button.textContent = state.editMode ? "수정 모드 종료" : "수정 모드";
+    button.classList.toggle("btn-primary", state.editMode);
+  }
+  if (state.selectedNode) renderDetail(state.selectedNode);
+  if (state.editMode) {
+    state.statusUntil = Date.now() + 4000;
+    setLiveStatus("수정 모드: 상세 정보 표에서 값, 개념 이름, 단위, 데이터 타입을 저장하세요.");
+  }
+}
+
 function updateLiveRowTexts() {
   document.querySelectorAll("#tree .row[data-live-key]").forEach((row) => {
     const key = row.dataset.liveKey;
@@ -661,11 +1075,14 @@ function updateDownloadControls() {
   const formatEl = $("download-format");
   const buttonEl = $("download-btn");
   const uploadBtn = $("upload-files-btn");
+  const editBtn = $("edit-mode-btn");
   const hasPackage = Boolean(pkg);
   const loaded = Boolean(pkg && !pkg.error);
   if (formatEl) formatEl.disabled = !hasPackage;
   if (buttonEl) buttonEl.disabled = !hasPackage || (!loaded && formatEl?.value !== "aasx");
   if (uploadBtn) uploadBtn.disabled = !loaded;
+  if (editBtn) editBtn.disabled = !loaded;
+  if (!loaded && state.editMode) setEditMode(false);
 }
 
 function filenameFromDisposition(header, fallback) {
@@ -747,6 +1164,7 @@ function openDocumentationUpload() {
 $("reload-btn").addEventListener("click", () => loadPackages(true));
 $("expand-btn").addEventListener("click", () => setAllCollapsed(false));
 $("collapse-btn").addEventListener("click", () => setAllCollapsed(true));
+$("edit-mode-btn").addEventListener("click", () => setEditMode(!state.editMode));
 $("live-btn").addEventListener("click", () => tryLoadLiveValues({ reconnect: true }));
 $("live-view-btn").addEventListener("click", () => setLiveView(!window.LiveDashboard?.isVisible()));
 $("live-json-btn").addEventListener("click", () => setLiveJsonView(!window.LiveDashboard?.isJsonVisible()));

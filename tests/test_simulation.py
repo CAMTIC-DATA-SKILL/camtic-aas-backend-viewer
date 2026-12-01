@@ -103,3 +103,62 @@ def test_convert_preserves_link_names(tmp_path: Path):
 def test_has_robot_kinematics_false_for_sample(tmp_path: Path):
     repo, package_id = _repo(tmp_path)
     assert has_robot_kinematics(repo.get(package_id)) is False
+
+
+SIM_URDF = Path("/home/user/workspace/camtic-digital-simulator/assets/hh7_v3.urdf")
+
+
+def test_suggested_payload_serves_synthesized_urdf(tmp_path: Path):
+    from xml.etree import ElementTree as ET
+
+    from app.simulation import resolve_kinematics
+
+    repo, package_id = _repo(tmp_path)
+    parts = ["base_link", "link1", "link2", "link3", "link4", "link5", "link6"]
+    kin = resolve_kinematics(repo.get(package_id), parts)
+    assert kin["source"] == "suggested"
+    assert kin["articulated"] is True
+    root = ET.fromstring(kin["urdfText"])
+    assert [j.get("name") for j in root.findall("joint")] == ["J1", "J2", "J3", "J4", "J5", "J6"]
+    assert {link.get("name") for link in root.findall("link")} == set(parts)
+    # 부분 이름만 있으면 추정하지 않는다
+    assert resolve_kinematics(repo.get(package_id), ["M1509-prt0"])["urdfText"] is None
+
+
+def test_attached_urdf_is_used_and_served(tmp_path: Path):
+    source = _hh7_step()
+    if not SIM_URDF.is_file():
+        pytest.skip("HH7 URDF 파일이 없습니다.")
+    repo, package_id = _repo(tmp_path)
+    repo.update_and_rewrite(
+        package_id,
+        lambda pkg: apply_attachments(
+            pkg,
+            [
+                Attachment("step", "hh7_v3.step", source.read_bytes()),
+                Attachment("file", "hh7_v3.urdf", SIM_URDF.read_bytes()),
+            ],
+            store_twin=lambda kind, filename, body: repo.write_digital_twin_file(pkg.id, kind, filename, body),
+        ),
+    )
+    payload = build_simulation_payload(repo.get(package_id), repo, root_path="")
+    assert payload["kinematicsSource"] == "urdf"
+    assert payload["articulated"] is True
+    assert payload["urdfUrl"] == f"/api/packages/{package_id}/simulation/urdf"
+    assert payload["joints"][1]["pivot"] == pytest.approx([0.04, 0.07, 0.446], abs=1e-4)
+
+
+def test_urdf_with_unmatched_links_is_not_articulated(tmp_path: Path):
+    from app.simulation import resolve_kinematics
+
+    if not SIM_URDF.is_file():
+        pytest.skip("HH7 URDF 파일이 없습니다.")
+    repo, package_id = _repo(tmp_path)
+    repo.update_and_rewrite(
+        package_id,
+        lambda pkg: apply_attachments(pkg, [Attachment("file", "hh7_v3.urdf", SIM_URDF.read_bytes())]),
+    )
+    kin = resolve_kinematics(repo.get(package_id), ["M1509-prt0", "M1509-prt1"])
+    assert kin["source"] == "urdf"
+    assert kin["articulated"] is False
+    assert any("정지 형상" in item for item in kin["warnings"])

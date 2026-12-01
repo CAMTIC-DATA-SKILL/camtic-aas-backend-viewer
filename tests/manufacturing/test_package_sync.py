@@ -79,7 +79,7 @@ def test_hh7_registers_tsdb_signals_and_event_status_without_static_identity():
     joint = nodes["JointPosition.J1"]
     assert joint.data_type == "Double"
     assert joint.unit == "deg"
-    assert joint.sampling_ms == 10
+    assert joint.sampling_ms == 100  # SSOT 수집 주기 100 ms
     assert joint.mapping_type == "TIME_SERIES"
     assert joint.submodel_id == "urn:physical-ai:hh7:submodel:RobotKinematicState"
     assert joint.node_id == "ns=1;s=Hyundai_HH7_AAS_Template_v0.3/HH7/RobotKinematicState/JointPosition/J1"

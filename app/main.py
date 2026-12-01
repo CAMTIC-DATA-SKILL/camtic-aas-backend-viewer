@@ -1,4 +1,5 @@
 from contextlib import asynccontextmanager
+from dataclasses import replace
 from pathlib import Path
 
 from fastapi import FastAPI
@@ -6,6 +7,8 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.staticfiles import StaticFiles
 
 from config import Settings, settings
+from core.health import MonitorTracker, WorkerHealthTracker
+from core.ui_state import read_ui_mqtt_override
 from utils.log_setup import LogSetup
 
 from .api import router
@@ -19,6 +22,8 @@ from .manufacturing.recorder import OpcUaRecorder
 from .mcap_api import router as mcap_router
 from .mqtt_api import router as mqtt_router
 from .mqtt_feed import MqttFeed
+from .network_monitor import NetworkMonitorFeed
+from .network_monitor import router as network_router
 from .opc_ua import OpcUaSession
 from .opcua_api import connect_from_catalog, router as opcua_router
 from .opcua_catalog import load_catalog
@@ -77,12 +82,25 @@ async def _startup_opcua(opcua: OpcUaSession, repository: AasxRepository) -> Non
     if server is None:
         logger.warning("OPC-UA 카탈로그에 서버가 없습니다.")
         return
-    logger.info(
-        "OPC-UA 카탈로그 접속 시도: server=%s endpoint=%s aasId=%s",
-        server.id,
-        server.endpoint,
-        ",".join(server.aas_ids) or "-",
-    )
+    reverse = settings.opcua.reverse_connect if server.reverse_connect is None else server.reverse_connect
+    if reverse:
+        listen_host = server.reverse_listen_host or settings.opcua.reverse_listen_host
+        listen_port = server.reverse_listen_port or settings.opcua.reverse_listen_port
+        logger.info(
+            "OPC-UA reverse listen 대기: server=%s listen=%s:%s helloEndpoint=%s aasId=%s",
+            server.id,
+            listen_host,
+            listen_port,
+            server.endpoint,
+            ",".join(server.aas_ids) or "-",
+        )
+    else:
+        logger.info(
+            "OPC-UA 카탈로그 접속 시도: server=%s endpoint=%s aasId=%s",
+            server.id,
+            server.endpoint,
+            ",".join(server.aas_ids) or "-",
+        )
     try:
         status = await connect_from_catalog(
             opcua,
@@ -122,10 +140,17 @@ def _ensure_artifacts(repository: AasxRepository) -> None:
 def create_app(app_settings: Settings = settings) -> FastAPI:
     repository = AasxRepository(app_settings.storage)
     opcua = OpcUaSession(app_settings.opcua)
+    worker_health = WorkerHealthTracker()
+    monitor_tracker = MonitorTracker()
+    network_feed = NetworkMonitorFeed(app_settings.mqtt, monitor_tracker, worker_health)
 
     @asynccontextmanager
     async def lifespan(app: FastAPI):
         storage = app_settings.storage
+        ui_override = read_ui_mqtt_override(storage.site_config_dir)
+        if ui_override is not None and ui_override != app_settings.mqtt.enabled:
+            updated_mqtt = replace(app_settings.mqtt, enabled=ui_override)
+            object.__setattr__(app_settings, "mqtt", updated_mqtt)
         logger.info("DATA_ROOT: %s", storage.root)
         logger.info("AASX packages: %s", storage.packages_dir)
         logger.info("Archive: %s", storage.archive_dir)
@@ -144,43 +169,52 @@ def create_app(app_settings: Settings = settings) -> FastAPI:
         runtime = None
         feed = None
         if app_settings.mqtt.enabled:
-            feed = MqttFeed(app_settings.mqtt, opcua)
+            feed = MqttFeed(app_settings.mqtt, opcua, worker_health=worker_health)
             app.state.mqtt_feed = feed
         if mfg.enabled:
             # 엔진은 연결을 미리 열지 않는다. DB 가 꺼져 있어도 앱은 뜨고, /api/v1/timeseries 만 503 을 돌려준다.
             engine = create_engine(mfg)
-            runtime = ManufacturingRuntime(mfg, engine, create_sessionmaker(engine), NodeCache(), opcua=opcua)
-            if mfg.record_opcua:
-                # 수신 콜백에 리스너만 붙인다 (REAL 설비로 기록). 경로는 전환 후에도 같은 함수가 본다.
-                runtime.recorder = OpcUaRecorder(runtime, lambda: _record_endpoint(opcua))
-                opcua.add_listener(runtime.recorder.on_change)
-                runtime.recorder.start()
-            if mfg.alarms_enabled:
-                runtime.alarms = AlarmEngine(runtime)
-                runtime.alarms.start()
-            if mfg.sync_packages:
-                runtime.package_sync = PackageSync(
-                    runtime,
-                    app_settings.storage.packages_dir,
-                    app_settings.storage.package_opcua_dir,
-                    lambda: _sync_context(opcua),
-                )
-                runtime.package_sync.start()
-                logger.info(
-                    "AASX 패키지 동기화: dir=%s interval=%ss",
-                    app_settings.storage.packages_dir,
-                    runtime.package_sync.interval,
-                )
+            runtime = ManufacturingRuntime(
+                mfg,
+                engine,
+                create_sessionmaker(engine),
+                NodeCache(),
+                opcua=opcua,
+                worker_health=worker_health,
+            )
+            if mfg.in_app_worker:
+                if mfg.record_opcua:
+                    runtime.recorder = OpcUaRecorder(runtime, lambda: _record_endpoint(opcua))
+                    opcua.add_listener(runtime.recorder.on_change)
+                    runtime.recorder.start()
+                if mfg.alarms_enabled:
+                    runtime.alarms = AlarmEngine(runtime)
+                    runtime.alarms.start()
+                if mfg.sync_packages:
+                    runtime.package_sync = PackageSync(
+                        runtime,
+                        app_settings.storage.packages_dir,
+                        app_settings.storage.package_opcua_dir,
+                        lambda: _sync_context(opcua),
+                    )
+                    runtime.package_sync.start()
+                    logger.info(
+                        "AASX 패키지 동기화(인앱): dir=%s interval=%ss",
+                        app_settings.storage.packages_dir,
+                        runtime.package_sync.interval,
+                    )
             app.state.manufacturing = runtime
             logger.info(
-                "TimescaleDB: %s:%s/%s (record=%s source=%s)",
+                "TimescaleDB: %s:%s/%s (mode=%s source=%s)",
                 mfg.db_host,
                 mfg.db_port,
                 mfg.db_name,
-                mfg.record_opcua,
+                "in-app-worker" if mfg.in_app_worker else "read-only-api (workers.tsdb)",
                 "mqtt" if feed is not None else "opcua",
             )
         try:
+            # publisher 계측 토픽은 실시간 경로(OPC-UA 직접/MQTT)와 상관없이 항상 구독한다.
+            await network_feed.start()
             if feed is not None:
                 await feed.start()
                 logger.info(
@@ -200,6 +234,7 @@ def create_app(app_settings: Settings = settings) -> FastAPI:
                     await runtime.alarms.stop()
                 if feed is not None:
                     await feed.stop()
+                await network_feed.stop()
                 await opcua.disconnect()
                 if runtime is not None and runtime.recorder is not None:
                     await runtime.recorder.stop()
@@ -212,8 +247,12 @@ def create_app(app_settings: Settings = settings) -> FastAPI:
         description="Eclipse BaSyx Python SDK로 AASX를 파싱·관리하고 OPC-UA 산출물 생성·현장 서버 조회를 제공하는 API",
         lifespan=lifespan,
     )
+    app.state.settings = app_settings
     app.state.repository = repository
     app.state.opcua = opcua
+    app.state.worker_health = worker_health
+    app.state.monitor_tracker = monitor_tracker
+    app.state.network_feed = network_feed
     app.state.manufacturing = None
     app.state.mqtt_feed = None
     app.add_middleware(
@@ -226,6 +265,7 @@ def create_app(app_settings: Settings = settings) -> FastAPI:
     app.include_router(router)
     app.include_router(opcua_router)
     app.include_router(mqtt_router)
+    app.include_router(network_router)
     app.include_router(camera_router)
     app.include_router(manufacturing_router)
     app.include_router(mcap_router)

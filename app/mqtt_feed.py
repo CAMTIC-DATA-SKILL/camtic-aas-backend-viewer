@@ -16,6 +16,8 @@ from typing import Any
 import aiomqtt
 
 from config import MqttConfig, settings
+from core.health import WorkerHealthTracker, is_system_topic, parse_health_topic
+from core.mqtt_v5 import PROTOCOL
 from utils.log_setup import LogSetup
 
 from .mqtt_messages import (
@@ -45,9 +47,15 @@ DISABLED_MESSAGE = (
 
 
 class MqttFeed:
-    def __init__(self, cfg: MqttConfig, session: OpcUaSession) -> None:
+    def __init__(
+        self,
+        cfg: MqttConfig,
+        session: OpcUaSession,
+        worker_health: WorkerHealthTracker | None = None,
+    ) -> None:
         self.cfg = cfg
         self.session = session
+        self.worker_health = worker_health or WorkerHealthTracker()
         self.received = 0
         self.rejected = 0
         self.last_error: str | None = None
@@ -97,6 +105,13 @@ class MqttFeed:
         return len(plan)
 
     async def handle_message(self, payload: bytes | str, topic: str = "") -> None:
+        if topic:
+            worker = parse_health_topic(topic, self.cfg.topic_prefix)
+            if worker is not None:
+                self.worker_health.update(worker, payload)
+                return
+            if is_system_topic(topic, self.cfg.topic_prefix):
+                return
         update = decode_payload(payload)
         if update is None:
             self.rejected += 1
@@ -174,6 +189,13 @@ class MqttFeed:
                     if not message.retain:
                         continue
                     quiet_until = min(deadline, loop.time() + _RETAIN_QUIET_S)
+                    msg_topic = str(message.topic)
+                    worker = parse_health_topic(msg_topic, self.cfg.topic_prefix)
+                    if worker is not None:
+                        self.worker_health.update(worker, message.payload)
+                        continue
+                    if is_system_topic(msg_topic, self.cfg.topic_prefix):
+                        continue
                     update = decode_payload(message.payload)
                     if update is None or update.node_id not in missing or update.node_id in found:
                         continue
@@ -320,6 +342,7 @@ def _client(cfg: MqttConfig, identifier: str | None = None) -> aiomqtt.Client:
         username=cfg.username,
         password=cfg.password,
         identifier=identifier or cfg.client_id,
+        protocol=PROTOCOL,
         keepalive=cfg.keepalive,
         timeout=10,
     )

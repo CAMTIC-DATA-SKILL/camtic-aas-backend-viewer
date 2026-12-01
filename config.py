@@ -110,9 +110,21 @@ class OpcUaConfig:
     sampling_interval_ms: int
     node_ids: tuple[str, ...]
 
+    # Reverse Connect: 현장이 본 서버로 TCP를 연다. endpoint 는 Hello 에 쓰는 논리 URL.
+    reverse_connect: bool = False
+    reverse_listen_host: str = "0.0.0.0"
+    reverse_listen_port: int = 4841
+    reverse_hello_timeout: float = 120.0
+    reverse_server_uri: Optional[str] = None
+
     @property
     def use_security(self) -> bool:
         return self.security_policy.lower() != "none"
+
+    @property
+    def reverse_listen_endpoint(self) -> str:
+        host = self.reverse_listen_host if self.reverse_listen_host not in ("0.0.0.0", "::") else "127.0.0.1"
+        return f"opc.tcp://{host}:{self.reverse_listen_port}"
 
 
 @dataclass(frozen=True)
@@ -143,6 +155,8 @@ class ManufacturingConfig:
     # packages/ 의 AASX 템플릿 engineering.csv 를 주기적으로 읽어 설비·노드·AAS 매핑을 올린다.
     sync_packages: bool = True
     sync_interval_s: float = 60.0
+    # 기본(false)은 독립 workers.tsdb 프로세스가 적재·알람·동기화를 전담한다. 단일 프로세스 개발 시에만 true.
+    in_app_worker: bool = False
 
 def load_manufacturing_config() -> ManufacturingConfig:
     enabled = _bool("MFG_ENABLED", False)
@@ -164,6 +178,7 @@ def load_manufacturing_config() -> ManufacturingConfig:
         alarms_enabled=_bool("MFG_ALARMS_ENABLED", False),
         sync_packages=_bool("MFG_SYNC_PACKAGES", True),
         sync_interval_s=max(5.0, _float("MFG_SYNC_INTERVAL_S", 60.0)),
+        in_app_worker=_bool("MFG_IN_APP_WORKER", False),
     )
     if enabled and not cfg.db_password:
         raise RuntimeError("MFG_ENABLED=true 이면 MFG_DB_PASSWORD 가 필요합니다. .env 를 확인하세요.")
@@ -350,11 +365,23 @@ def write_env_value(path: Path, key: str, value: str) -> None:
     path.write_text(text, encoding="utf-8")
 
 
-def set_mqtt_enabled(enabled: bool, env_path: Path | None = None) -> MqttConfig:
-    """MQTT 실시간 경로를 ``.env`` 와 이 프로세스 설정에 같이 반영한다."""
-    flag = "true" if enabled else "false"
-    write_env_value(env_path or (BASE_DIR / ".env"), "MQTT_ENABLED", flag)
-    os.environ["MQTT_ENABLED"] = flag
+def set_mqtt_enabled(
+    enabled: bool,
+    env_path: Path | None = None,
+    state_dir: Path | None = None,
+) -> MqttConfig:
+    """웹 서버의 MQTT 실시간 경로를 웹 전용 상태 파일과 현재 프로세스 설정에 반영한다.
+
+    공용 ``.env`` 를 직접 덮어쓰면 다른 데몬(publisher, tsdb-worker, mcap-recorder)에 영향을 주므로,
+    ``env_path`` 를 명시하지 않으면 ``data/config/ui_live_route.json`` 에만 저장한다.
+    """
+    if env_path is not None:
+        flag = "true" if enabled else "false"
+        write_env_value(env_path, "MQTT_ENABLED", flag)
+    else:
+        from core.ui_state import write_ui_mqtt_override
+
+        write_ui_mqtt_override(state_dir or settings.storage.site_config_dir, enabled)
     updated = replace(settings.mqtt, enabled=enabled)
     object.__setattr__(settings, "mqtt", updated)
     return updated
@@ -395,21 +422,113 @@ class McapConfig:
     archive_dir: Optional[Path] = None
 
 
-def load_mcap_config() -> McapConfig:
-    enabled = _bool("MCAP_ENABLED", False)
+def _resolve_mcap_archive_dir() -> Optional[Path]:
     archive_raw = os.environ.get("MCAP_ARCHIVE_DIR", "").strip()
     path_raw = os.environ.get("MCAP_PATH", "").strip()  # 하위 호환: 파일 또는 폴더
-
-    archive_dir: Optional[Path] = None
     if archive_raw:
-        archive_dir = _path(archive_raw)
-    elif path_raw:
+        return _path(archive_raw)
+    if path_raw:
         path = _path(path_raw)
-        archive_dir = path if path.is_dir() else path.parent
-    elif enabled:
-        archive_dir = (BASE_DIR.parent / "mcap").resolve()
+        return path if path.is_dir() else path.parent
+    return None
 
+
+def load_mcap_config() -> McapConfig:
+    enabled = _bool("MCAP_ENABLED", False)
+    archive_dir = _resolve_mcap_archive_dir()
+    if archive_dir is None and enabled:
+        archive_dir = (BASE_DIR.parent / "mcap").resolve()
     return McapConfig(enabled=enabled, archive_dir=archive_dir)
+
+
+@dataclass(frozen=True)
+class TsdbWorkerConfig:
+    """독립 TimescaleDB 적재·알람·패키지 동기화 워커 설정."""
+
+    client_id: str = "camtic-tsdb-worker"
+    heartbeat_interval_s: float = 5.0
+
+
+def load_tsdb_worker_config() -> TsdbWorkerConfig:
+    client_id = _str("TSDB_WORKER_CLIENT_ID", "camtic-tsdb-worker")
+    if not client_id:
+        raise RuntimeError("TSDB_WORKER_CLIENT_ID 는 비울 수 없습니다.")
+    return TsdbWorkerConfig(
+        client_id=client_id,
+        heartbeat_interval_s=max(1.0, _float("TSDB_WORKER_HEARTBEAT_S", 5.0)),
+    )
+
+
+@dataclass(frozen=True)
+class NetworkMonitorConfig:
+    """OPC-UA 수신 주기 모니터(publisher 계측 → MQTT ``_sys/monitor`` → viewer API) 설정."""
+
+    # 수집 주기 SSOT. 도착 간격이 이 값의 몇 배인지로 틱 결손을 센다.
+    nominal_interval_ms: int = 100
+    window_s: float = 60.0
+    publish_interval_s: float = 5.0
+    # publisher 가 브로커 왕복(프로브)을 재는 간격
+    probe_interval_s: float = 1.0
+    # viewer 가 마지막 수신 후 이 시간이 지나면 계측값을 오래된 것으로 표시한다.
+    stale_after_s: float = 15.0
+
+
+def load_network_monitor_config() -> NetworkMonitorConfig:
+    return NetworkMonitorConfig(
+        nominal_interval_ms=max(1, _int("NETWORK_MONITOR_NOMINAL_MS", 100)),
+        window_s=max(5.0, _float("NETWORK_MONITOR_WINDOW_S", 60.0)),
+        publish_interval_s=max(1.0, _float("NETWORK_MONITOR_PUBLISH_S", 5.0)),
+        probe_interval_s=max(0.2, _float("NETWORK_MONITOR_PROBE_S", 1.0)),
+        stale_after_s=max(2.0, _float("NETWORK_MONITOR_STALE_S", 15.0)),
+    )
+
+
+@dataclass(frozen=True)
+class McapRecorderConfig:
+    """독립 MCAP 자동 녹화 워커 설정."""
+
+    enabled: bool = False
+    archive_dir: Path = field(default_factory=lambda: (BASE_DIR.parent / "mcap").resolve())
+    topics: tuple[str, ...] = ("aas/#",)
+    reorder_window_s: float = 2.0
+    flush_interval_s: float = 0.5
+    snapshot_interval_s: float = 300.0
+    rotate_s: float = 3600.0
+    file_prefix: str = "CAMTIC"
+    client_id: str = "camtic-mcap-recorder"
+    heartbeat_interval_s: float = 5.0
+    buffer_max: int = 100_000
+    dedup_per_topic: int = 16
+
+
+def load_mcap_recorder_config(mqtt: Optional[MqttConfig] = None) -> McapRecorderConfig:
+    mqtt_cfg = mqtt or load_mqtt_config()
+    enabled = _bool("MCAP_RECORD_ENABLED", False)
+    archive_dir = _resolve_mcap_archive_dir() or (BASE_DIR.parent / "mcap").resolve()
+    raw_topics = os.environ.get("MCAP_RECORD_TOPICS", "").strip()
+    topics = (
+        tuple(item.strip() for item in raw_topics.split(",") if item.strip())
+        if raw_topics
+        else (f"{mqtt_cfg.topic_prefix}/#",)
+    )
+    prefix = _single_segment("MCAP_RECORD_FILE_PREFIX", _str("MCAP_RECORD_FILE_PREFIX", "CAMTIC"))
+    client_id = _str("MCAP_RECORD_CLIENT_ID", "camtic-mcap-recorder")
+    if not client_id:
+        raise RuntimeError("MCAP_RECORD_CLIENT_ID 는 비울 수 없습니다.")
+    return McapRecorderConfig(
+        enabled=enabled,
+        archive_dir=archive_dir,
+        topics=topics,
+        reorder_window_s=max(0.0, _float("MCAP_RECORD_REORDER_WINDOW_S", 2.0)),
+        flush_interval_s=max(0.1, _float("MCAP_RECORD_FLUSH_INTERVAL_S", 0.5)),
+        snapshot_interval_s=max(5.0, _float("MCAP_RECORD_SNAPSHOT_INTERVAL_S", 300.0)),
+        rotate_s=max(10.0, _float("MCAP_RECORD_ROTATE_S", 3600.0)),
+        file_prefix=prefix,
+        client_id=client_id,
+        heartbeat_interval_s=max(1.0, _float("MCAP_RECORD_HEARTBEAT_S", 5.0)),
+        buffer_max=max(100, _int("MCAP_RECORD_BUFFER_MAX", 100_000)),
+        dedup_per_topic=max(1, _int("MCAP_RECORD_DEDUP_PER_TOPIC", 16)),
+    )
 
 
 @dataclass(frozen=True)
@@ -431,6 +550,9 @@ class Settings:
     manufacturing: ManufacturingConfig
     mqtt: MqttConfig
     mcap: McapConfig
+    tsdb_worker: TsdbWorkerConfig = field(default_factory=TsdbWorkerConfig)
+    mcap_recorder: McapRecorderConfig = field(default_factory=McapRecorderConfig)
+    network_monitor: NetworkMonitorConfig = field(default_factory=NetworkMonitorConfig)
 
 
 def load_settings() -> Settings:
@@ -458,11 +580,17 @@ def load_settings() -> Settings:
         subscription_period_ms=_int("OPCUA_SUBSCRIPTION_PERIOD_MS", 100),
         sampling_interval_ms=_int("OPCUA_SAMPLING_INTERVAL_MS", 100),
         node_ids=_list("OPCUA_NODE_IDS", ""),
+        reverse_connect=_bool("OPCUA_REVERSE_CONNECT", False),
+        reverse_listen_host=_str("OPCUA_REVERSE_LISTEN_HOST", "0.0.0.0"),
+        reverse_listen_port=_int("OPCUA_REVERSE_LISTEN_PORT", 4841),
+        reverse_hello_timeout=_float("OPCUA_REVERSE_HELLO_TIMEOUT", 120.0),
+        reverse_server_uri=_optional_str("OPCUA_REVERSE_SERVER_URI"),
     )
     if opcua.use_security and not (opcua.client_cert and opcua.client_key):
         raise RuntimeError(
             "OPCUA_SECURITY_POLICY 가 None 이 아니면 OPCUA_CLIENT_CERT, OPCUA_CLIENT_KEY 가 필요합니다."
         )
+    mqtt_cfg = load_mqtt_config()
 
     return Settings(
         storage=storage,
@@ -477,8 +605,11 @@ def load_settings() -> Settings:
         log_backup_count=_int("LOG_BACKUP_COUNT", 5),
         opcua=opcua,
         manufacturing=load_manufacturing_config(),
-        mqtt=load_mqtt_config(),
+        mqtt=mqtt_cfg,
         mcap=load_mcap_config(),
+        tsdb_worker=load_tsdb_worker_config(),
+        mcap_recorder=load_mcap_recorder_config(mqtt_cfg),
+        network_monitor=load_network_monitor_config(),
     )
 
 

@@ -54,6 +54,44 @@ def _triple(raw: str | None, default: list[float]) -> list[float]:
     return vals
 
 
+def _fmt(values: list[float]) -> str:
+    return " ".join(repr(float(v)) for v in values)
+
+
+def synthesize_urdf(joints: list[dict[str, Any]], robot: str = "suggested") -> str:
+    """월드 좌표 피벗·축으로 표현된 직렬 관절 목록을 최소 URDF(링크 + 관절)로 만든다.
+
+    관절 프레임은 회전 없이 평행이동만 하므로 축은 월드 축 그대로 쓴다.
+    링크 이름은 각 관절의 parent/child 를 그대로 쓰며 형상(visual)은 넣지 않는다.
+    """
+    root = ET.Element("robot", name=robot)
+    seen: list[str] = []
+    for item in joints:
+        for link in (item.get("parent") or "", item.get("child") or ""):
+            if link and link not in seen:
+                seen.append(link)
+    for link in seen:
+        ET.SubElement(root, "link", name=link)
+    prev = [0.0, 0.0, 0.0]
+    for item in joints:
+        pivot = [float(v) for v in item.get("pivot") or [0, 0, 0]]
+        joint = ET.SubElement(root, "joint", name=item.get("name") or "", type=item.get("type") or "revolute")
+        ET.SubElement(joint, "parent", link=item.get("parent") or "")
+        ET.SubElement(joint, "child", link=item.get("child") or "")
+        ET.SubElement(joint, "origin", xyz=_fmt([a - b for a, b in zip(pivot, prev)]), rpy="0 0 0")
+        ET.SubElement(joint, "axis", xyz=_fmt(item.get("axis") or [1, 0, 0]))
+        ET.SubElement(
+            joint,
+            "limit",
+            lower=repr(float(item.get("lower", -math.pi))),
+            upper=repr(float(item.get("upper", math.pi))),
+            effort="0",
+            velocity="0",
+        )
+        prev = pivot
+    return ET.tostring(root, encoding="unicode")
+
+
 def read_urdf(xml_text: str) -> dict[str, Any]:
     if "<!DOCTYPE" in xml_text.upper() or "<!ENTITY" in xml_text.upper():
         raise ValueError("XML DTD/ENTITY 구문은 허용하지 않습니다.")

@@ -1,0 +1,22 @@
+[Unit]
+Description=CAMTIC MQTT to MCAP Archive Recorder
+Documentation=file://@ROOT@/docs/MCAP.md
+After=network.target mosquitto.service camtic-aas-publisher.service
+PartOf=camtic-pipeline.target
+
+[Service]
+Type=simple
+User=@USER@
+Group=@GROUP@
+WorkingDirectory=@ROOT@
+Environment=VIRTUAL_ENV=@ROOT@/.venv
+Environment=PATH=@ROOT@/.venv/bin:/usr/local/bin:/usr/bin:/bin
+Environment=PYTHONUNBUFFERED=1
+ExecStart=@ROOT@/.venv/bin/python -m workers.mcap
+KillSignal=SIGINT
+Restart=always
+RestartSec=5
+TimeoutStopSec=30
+
+[Install]
+WantedBy=camtic-pipeline.target

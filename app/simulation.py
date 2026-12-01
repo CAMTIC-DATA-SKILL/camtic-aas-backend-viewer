@@ -18,7 +18,7 @@ from .documentation import (
 )
 from .repository import AasxPackage, AasxRepository
 from .step_mesh import ensure_step_glb, is_step_name
-from .urdf import read_urdf
+from .urdf import read_urdf, synthesize_urdf
 from utils.log_setup import LogSetup
 
 logger = LogSetup.get_logger(__name__)
@@ -244,24 +244,19 @@ def _urdf_from_package(package: AasxPackage) -> Optional[tuple[str, bytes]]:
     return extras[0] if extras else None
 
 
-def build_simulation_payload(
-    package: AasxPackage,
-    repository: AasxRepository,
-    root_path: str = "",
-) -> dict[str, Any]:
-    kinematics = has_robot_kinematics(package)
-    mesh = ensure_package_mesh(repository, package)
-    parts = list(mesh.get("parts") or [])
+def resolve_kinematics(package: AasxPackage, parts: list[str]) -> dict[str, Any]:
+    """관절 출처(URDF 첨부 > 링크 이름 기반 추정)를 정하고 로더에 넘길 URDF 텍스트를 만든다."""
     named = all(name in parts for name in _NAMED_LINKS)
-
     urdf_info = None
     joints: list[dict[str, Any]] = []
     source = None
+    urdf_text: Optional[str] = None
     warnings: list[str] = []
     urdf_file = _urdf_from_package(package)
     if urdf_file is not None:
         try:
-            parsed = read_urdf(urdf_file[1].decode("utf-8-sig"))
+            text = urdf_file[1].decode("utf-8-sig")
+            parsed = read_urdf(text)
             movable = [
                 item
                 for item in parsed["joints"]
@@ -269,6 +264,7 @@ def build_simulation_payload(
             ]
             joints = [_joint_payload(item) for item in movable[:6]]
             source = "urdf"
+            urdf_text = text
             urdf_info = {
                 "fileName": urdf_file[0],
                 "robot": parsed.get("robot"),
@@ -283,7 +279,38 @@ def build_simulation_payload(
     if not joints and named:
         joints = _suggested_joints()
         source = "suggested"
+        urdf_text = synthesize_urdf(joints)
         warnings.append("Documentation에 URDF가 없어 링크 이름 기준 추정 관절축을 사용합니다.")
+
+    unmatched = [item["child"] for item in joints if item["child"] not in parts]
+    if source == "urdf" and unmatched:
+        warnings.append(
+            "URDF 링크 이름과 일치하는 STEP 파트가 없어 정지 형상으로 표시됩니다: " + ", ".join(unmatched)
+        )
+    return {
+        "source": source,
+        "joints": joints,
+        "urdfInfo": urdf_info,
+        "urdfText": urdf_text,
+        "articulated": bool(joints) and not unmatched,
+        "warnings": warnings,
+    }
+
+
+def simulation_urdf_url(root_path: str, package_id: str) -> str:
+    return f"{root_path}/api/packages/{quote(package_id, safe='')}/simulation/urdf"
+
+
+def build_simulation_payload(
+    package: AasxPackage,
+    repository: AasxRepository,
+    root_path: str = "",
+) -> dict[str, Any]:
+    kinematics = has_robot_kinematics(package)
+    mesh = ensure_package_mesh(repository, package)
+    parts = list(mesh.get("parts") or [])
+    kin = resolve_kinematics(package, parts)
+    warnings: list[str] = list(kin["warnings"])
 
     step_path = mesh.get("stepPath")
     mesh_path = mesh.get("meshPath")
@@ -294,14 +321,15 @@ def build_simulation_payload(
         "packageId": package.id,
         "hasKinematics": kinematics,
         "hasMesh": mesh_path is not None,
-        "articulated": bool(joints) and named,
+        "articulated": kin["articulated"],
         "cadFile": step_path.name if isinstance(step_path, Path) else None,
         "meshUrl": simulation_mesh_url(root_path, package.id) if mesh_path else None,
+        "urdfUrl": simulation_urdf_url(root_path, package.id) if kin["urdfText"] else None,
         "meshBytes": mesh.get("bytes") or 0,
         "parts": parts,
-        "joints": joints,
-        "kinematicsSource": source,
-        "urdf": urdf_info,
+        "joints": kin["joints"],
+        "kinematicsSource": kin["source"],
+        "urdf": kin["urdfInfo"],
         "axisSubmodel": axes["submodelIdShort"],
         "axisBindings": axes["bindings"],
         "axisCandidates": axes["candidates"],

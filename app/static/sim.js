@@ -1,6 +1,7 @@
 import * as THREE from "three";
 import { OrbitControls } from "three/addons/controls/OrbitControls.js";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
+import URDFLoader from "urdf-loader";
 import { LABELS, extractEntries, resolveChannels, bindingKey } from "./mapping.js";
 
 const $ = (id) => document.getElementById(id);
@@ -20,15 +21,24 @@ function canonicalPartName(name) {
   return key;
 }
 
-// GLB: scene → world → 7 Mesh (base_link, link1…link6). 시뮬레이터 collectRobotParts와 동일.
-function collectRobotParts(root) {
+// GLB: scene → (world →) 파트별 Mesh. 이름(:N 접미사 제거)을 URDF 링크 이름과 맞춰 붙인다.
+function collectParts(root) {
   const parts = {};
   root.traverse((obj) => {
     if (!obj.isMesh) return;
     const key = canonicalPartName(obj.name) || canonicalPartName(obj.geometry?.name);
-    if (key === "base_link" || /^link[1-6]$/.test(key)) parts[key] = obj;
+    if (key && !parts[key]) parts[key] = obj;
   });
   return parts;
+}
+
+async function fetchText(url) {
+  try {
+    const res = await fetch(url);
+    return res.ok ? await res.text() : null;
+  } catch {
+    return null;
+  }
 }
 
 function toWorldMesh(src, name) {
@@ -193,7 +203,7 @@ function clearRobot() {
 
 function applyPose(q) {
   state.angles = q.slice();
-  state.chain.forEach((joint, i) => joint.group.quaternion.setFromAxisAngle(joint.axis, state.angles[i] ?? 0));
+  state.chain.forEach((joint, i) => joint.node.setJointValue(state.angles[i] ?? 0));
   robotRoot?.updateWorldMatrix(true, true);
 }
 
@@ -257,58 +267,74 @@ function fitCamera() {
   controls.update();
 }
 
-function buildRobot(defs) {
-  if (!robotRoot) return;
+// URDF → urdf-loader 가 링크·관절 트리를 만들고, STEP 파트(월드 좌표, 0도 자세)를 같은 이름의 링크에 붙인다.
+// 반환값: 이름이 맞는 링크가 하나라도 있어 관절 구동이 가능하면 true.
+function buildRobot(urdfText) {
+  if (!robotRoot) return false;
   robotRoot.clear();
   state.chain = [];
-  const nodes = state.parts;
-  if (nodes.base_link) robotRoot.add(nodes.base_link);
-  let parent = robotRoot;
-  let prev = new THREE.Vector3();
-  const count = Math.min(6, defs.length);
-  for (let i = 0; i < count; i += 1) {
-    const def = defs[i];
-    const pivot = new THREE.Vector3(...(def.pivot || [0, 0, 0]));
-    const joint = new THREE.Group();
-    joint.name = `pivot-${i + 1}`;
-    joint.position.copy(pivot).sub(prev);
-    parent.add(joint);
-    const mesh = nodes[`link${i + 1}`];
-    if (mesh) {
-      joint.add(mesh);
-      mesh.position.copy(pivot).multiplyScalar(-1);
-    }
-    state.chain.push({
-      group: joint,
-      axis: new THREE.Vector3(...(def.axis || [1, 0, 0])).normalize(),
-      lower: def.lower ?? -Math.PI,
-      upper: def.upper ?? Math.PI,
-    });
-    parent = joint;
-    prev = pivot;
+  const loader = new URDFLoader();
+  loader.parseVisual = false;
+  loader.parseCollision = false;
+  const robot = loader.parse(urdfText);
+  robotRoot.add(robot);
+  robotRoot.updateWorldMatrix(true, true);
+
+  const movable = [];
+  robot.traverse((node) => {
+    if (node.isURDFJoint && (node.jointType === "revolute" || node.jointType === "continuous")) movable.push(node);
+  });
+
+  const placed = new Set();
+  for (const [name, link] of Object.entries(robot.links)) {
+    const mesh = state.parts[name];
+    if (!mesh) continue;
+    link.updateWorldMatrix(true, false);
+    mesh.applyMatrix4(link.matrixWorld.clone().invert());
+    link.add(mesh);
+    placed.add(name);
   }
-  const last = defs[count - 1] || {};
-  const flange = new THREE.Group();
-  flange.position.copy(new THREE.Vector3(...(last.pivot || [0, 0, 0])).sub(prev));
-  flange.quaternion.fromArray(last.zeroQuaternion || [0, 0, 0, 1]);
-  parent.add(flange);
-  const tool = new THREE.Group();
-  flange.add(tool);
-  tool.add(new THREE.AxesHelper(0.12));
-  state.tcpNode = tool;
-  updateToolOffset();
+  if (!placed.size) {
+    robotRoot.clear();
+    return false;
+  }
+  for (const [name, mesh] of Object.entries(state.parts)) {
+    if (!placed.has(name)) robot.add(mesh);
+  }
+
+  movable.slice(0, 6).forEach((node) => {
+    node.ignoreLimits = true;
+    node.setJointValue(0);
+    const continuous = node.jointType === "continuous";
+    state.chain.push({
+      node,
+      axis: node.axis.clone().normalize(),
+      lower: continuous ? -Math.PI : node.limit.lower,
+      upper: continuous ? Math.PI : node.limit.upper,
+    });
+  });
+  if (state.chain.length) {
+    const tool = new THREE.Group();
+    const lastLink = state.chain.at(-1).node.children.find((child) => child.isURDFLink);
+    (lastLink || state.chain.at(-1).node).add(tool);
+    tool.add(new THREE.AxesHelper(0.12));
+    state.tcpNode = tool;
+    updateToolOffset();
+  }
   state.angles = Array(6).fill(0);
   state.displayAngles = Array(6).fill(0);
   state.targetAngles = Array(6).fill(0);
-  state.chain.forEach((joint, i) => {
+  for (let i = 0; i < 6; i += 1) {
     const slider = $(`sim-slide-${i}`);
-    if (!slider) return;
+    const joint = state.chain[i];
+    if (!slider || !joint) continue;
     slider.min = String((joint.lower * 180) / Math.PI);
     slider.max = String((joint.upper * 180) / Math.PI);
-  });
+  }
   clearTrace();
   applyPose(state.angles);
   syncSliders();
+  return state.chain.length > 0;
 }
 
 function styleParts(parts) {
@@ -338,22 +364,29 @@ function styleParts(parts) {
 async function loadMesh(info) {
   ensureScene();
   clearRobot();
-  const gltf = await new GLTFLoader().loadAsync(info.meshUrl);
-  const raw = collectRobotParts(gltf.scene);
-  const expected = ["base_link", "link1", "link2", "link3", "link4", "link5", "link6"];
-  const missing = expected.filter((name) => !raw[name]);
-  if (!missing.length && info.joints?.length) {
-    state.parts = Object.fromEntries(expected.map((name) => [name, toWorldMesh(raw[name], name)]));
+  const [gltf, urdfText] = await Promise.all([
+    new GLTFLoader().loadAsync(info.meshUrl),
+    info.urdfUrl ? fetchText(info.urdfUrl) : Promise.resolve(null),
+  ]);
+  let articulated = false;
+  if (urdfText) {
+    const raw = collectParts(gltf.scene);
+    state.parts = Object.fromEntries(Object.entries(raw).map(([name, mesh]) => [name, toWorldMesh(mesh, name)]));
     styleParts(state.parts);
-    buildRobot(info.joints);
-    state.available = true;
-    setTitle(info.cadFile);
-    fitCamera();
-    return;
+    try {
+      articulated = buildRobot(urdfText);
+    } catch (error) {
+      console.warn("URDF 해석 실패 — 정지 형상으로 표시합니다.", error);
+      state.chain = [];
+      state.tcpNode = null;
+    }
   }
-  robotRoot.add(gltf.scene);
-  state.available = false;
-  state.chain = [];
+  state.available = articulated;
+  if (!articulated) {
+    state.parts = {};
+    robotRoot.clear();
+    robotRoot.add(gltf.scene);
+  }
   setTitle(info.cadFile);
   fitCamera();
 }
@@ -415,9 +448,9 @@ function inverseKinematics(targetP, targetQ) {
     const dr = targetQ ? orientationError(targetQ, cur.q) : new THREE.Vector3();
     error = dp.length();
     if (error < 0.001 && (!targetQ || dr.length() < 0.025)) break;
-    const cols = state.chain.map(({ group, axis }) => {
-      const jp = group.getWorldPosition(new THREE.Vector3());
-      const rotation = group.getWorldQuaternion(new THREE.Quaternion());
+    const cols = state.chain.map(({ node, axis }) => {
+      const jp = node.getWorldPosition(new THREE.Vector3());
+      const rotation = node.getWorldQuaternion(new THREE.Quaternion());
       const av = axis.clone().applyQuaternion(rotation).normalize();
       const lv = av.clone().cross(cur.p.clone().sub(jp));
       return [lv.x, lv.y, lv.z, av.x * 0.16, av.y * 0.16, av.z * 0.16];

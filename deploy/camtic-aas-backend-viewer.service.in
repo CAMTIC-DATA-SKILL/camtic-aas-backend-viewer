@@ -1,8 +1,7 @@
 [Unit]
-Description=CAMTIC AAS Backend Viewer
+Description=CAMTIC AAS Backend Viewer (Web & Read API)
 Documentation=file://@ROOT@/README.md
 After=network.target
-PartOf=camtic-aas.target
 
 [Service]
 Type=simple
@@ -18,4 +17,4 @@ RestartSec=5
 TimeoutStopSec=20
 
 [Install]
-WantedBy=camtic-aas.target
+WantedBy=camtic-aas.target multi-user.target

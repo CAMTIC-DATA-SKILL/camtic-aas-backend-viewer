@@ -1,7 +1,9 @@
+import copy
 import io
 import re
 import shutil
 import threading
+import urllib.parse
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
 from pathlib import Path
@@ -10,6 +12,7 @@ from typing import Any, Callable, Optional, TypeVar
 import pyecma376_2
 from basyx.aas import model
 from basyx.aas.adapter import aasx
+from pyecma376_2.package_model import check_part_name
 
 from config import StorageLayout
 from utils.log_setup import LogSetup
@@ -250,16 +253,74 @@ class AasxRepository:
         return True
 
 
+def _is_valid_part_name(name: str) -> bool:
+    try:
+        check_part_name(name)
+    except ValueError:
+        return False
+    return True
+
+
+def _safe_part_name(name: str) -> str:
+    """OPC 파트 이름에 쓸 수 없는 문자(한글, 공백 등)를 퍼센트 인코딩한다."""
+    return urllib.parse.quote(name, safe="/-._~!$&'()*+,;=:@")
+
+
+def _rename_file_values(elements: Any, renames: dict[str, str]) -> None:
+    """Submodel 트리 안의 File.value 를 새 파트 이름으로 바꾼다."""
+    for element in elements or []:
+        if isinstance(element, model.File) and element.value in renames:
+            element.value = renames[element.value]
+        if isinstance(element, (model.SubmodelElementCollection, model.SubmodelElementList)):
+            _rename_file_values(element.value, renames)
+        elif isinstance(element, model.Entity):
+            _rename_file_values(element.statement, renames)
+        elif isinstance(element, model.AnnotatedRelationshipElement):
+            _rename_file_values(element.annotation, renames)
+
+
+def _writable_parts(
+    package: AasxPackage, objects: model.DictIdentifiableStore
+) -> tuple[model.DictIdentifiableStore, aasx.AbstractSupplementaryFileContainer]:
+    """파트 이름이 OPC 규칙에 맞지 않는 첨부 파일만 안전한 이름으로 옮긴 사본을 돌려준다.
+
+    원본 패키지의 파일 이름과 객체는 바꾸지 않는다. 규칙에 맞는 이름만 있으면 입력을 그대로 돌려준다.
+    """
+    invalid = [name for name in package.files if not _is_valid_part_name(name)]
+    if not invalid:
+        return objects, package.files
+
+    renames: dict[str, str] = {}
+    files = aasx.DictSupplementaryFileContainer()
+    for name in package.files:
+        content = io.BytesIO()
+        package.files.write_file(name, content)
+        content.seek(0)
+        target = _safe_part_name(name) if name in invalid else name
+        actual = files.add_file(target, content, package.files.get_content_type(name))
+        if actual != name:
+            renames[name] = actual
+
+    copied = copy.deepcopy(objects)
+    for item in copied:
+        if isinstance(item, model.Submodel):
+            _rename_file_values(item.submodel_element, renames)
+    return copied, files
+
+
 def write_aasx_bytes(
     package: AasxPackage, objects: Optional[model.DictIdentifiableStore] = None
 ) -> bytes:
     """패키지 첨부 파일을 유지한 채 object store 를 AASX 바이트로 만든다. 디스크 원본은 건드리지 않는다."""
+    store, files = _writable_parts(
+        package, package.objects if objects is None else objects
+    )
     buffer = io.BytesIO()
     with aasx.AASXWriter(buffer, failsafe=False) as writer:
         writer.write_all_aas_objects(
             "/aasx/data.json",
-            package.objects if objects is None else objects,
-            package.files,
+            store,
+            files,
             write_json=True,
         )
         _write_thumbnail(writer, package)

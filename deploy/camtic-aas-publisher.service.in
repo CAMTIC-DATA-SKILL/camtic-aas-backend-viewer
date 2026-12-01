@@ -1,8 +1,8 @@
 [Unit]
 Description=CAMTIC AAS OPC-UA to MQTT publisher
-Documentation=file://@ROOT@/README.md
+Documentation=file://@ROOT@/docs/MCAP.md
 After=network.target mosquitto.service
-PartOf=camtic-aas.target
+PartOf=camtic-pipeline.target
 
 [Service]
 Type=simple
@@ -13,9 +13,10 @@ Environment=VIRTUAL_ENV=@ROOT@/.venv
 Environment=PATH=@ROOT@/.venv/bin:/usr/local/bin:/usr/bin:/bin
 Environment=PYTHONUNBUFFERED=1
 ExecStart=@ROOT@/.venv/bin/python -m publisher
+KillSignal=SIGINT
 Restart=always
 RestartSec=5
 TimeoutStopSec=20
 
 [Install]
-WantedBy=camtic-aas.target
+WantedBy=camtic-pipeline.target

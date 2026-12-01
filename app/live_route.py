@@ -17,19 +17,21 @@ _lock = asyncio.Lock()
 
 
 async def apply_live_route(app: FastAPI, enabled: bool) -> None:
-    """``.env`` 의 ``MQTT_ENABLED`` 와 이 프로세스의 실시간 구독을 같이 바꾼다."""
+    """웹 전용 상태 파일(``ui_live_route.json``)과 이 프로세스의 실시간 구독만 바꾼다."""
     async with _lock:
-        previous = settings.mqtt.enabled
+        app_settings = getattr(app.state, "settings", settings)
+        previous = app_settings.mqtt.enabled
         if previous == enabled:
             return
-        set_mqtt_enabled(enabled)
+        state_dir = app_settings.storage.site_config_dir
+        set_mqtt_enabled(enabled, state_dir=state_dir)
         try:
             if enabled:
                 await _enable_mqtt(app)
             else:
                 await _enable_opcua(app)
         except Exception:
-            set_mqtt_enabled(previous)
+            set_mqtt_enabled(previous, state_dir=state_dir)
             if previous:
                 await _enable_mqtt(app)
             else:
@@ -41,7 +43,8 @@ async def _enable_mqtt(app: FastAPI) -> None:
     opcua: OpcUaSession = app.state.opcua
     feed = getattr(app.state, "mqtt_feed", None)
     if not isinstance(feed, MqttFeed):
-        feed = MqttFeed(settings.mqtt, opcua)
+        tracker = getattr(app.state, "worker_health", None)
+        feed = MqttFeed(settings.mqtt, opcua, worker_health=tracker)
         app.state.mqtt_feed = feed
     feed.bind_catalog()
     await opcua.handoff_to_mqtt()

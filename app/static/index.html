@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>CAMTIC AAS Data Platform</title>
-  <link rel="stylesheet" href="style.css?v=20">
+  <link rel="stylesheet" href="style.css?v=22">
 </head>
 <body class="platform">
   <header class="topbar">
@@ -25,6 +25,13 @@
         <div class="nav-sub">
           <a class="nav-item nav-subitem" id="nav-utility-opcua" href="#utility/opcua">OPC-UA</a>
           <a class="nav-item nav-subitem" id="nav-utility-mqtt" href="#utility/mqtt">MQTT</a>
+        </div>
+      </div>
+      <div class="nav-group" id="nav-network-group">
+        <a class="nav-item" id="nav-network" href="#network/opcua">네트워크</a>
+        <div class="nav-sub">
+          <a class="nav-item nav-subitem" id="nav-network-opcua" href="#network/opcua">OPC-UA 통신 측정</a>
+          <a class="nav-item nav-subitem" id="nav-network-mqtt" href="#network/mqtt">MQTT 발행 측정</a>
         </div>
       </div>
       <a class="nav-item" id="nav-api" href="#api">API 문서</a>
@@ -175,6 +182,49 @@
         </section>
       </main>
 
+      <main class="app-view" id="view-network" hidden>
+        <section class="panel opcua-panel" id="network-opcua" hidden>
+          <div class="opcua-head">
+            <div>
+              <h2>OPC-UA 통신 측정</h2>
+              <p class="muted" id="network-opcua-status">publisher 계측을 확인하는 중...</p>
+            </div>
+            <span id="network-opcua-badge" class="status-badge">확인 중</span>
+          </div>
+          <p class="muted net-meta" id="network-opcua-meta"></p>
+          <div id="network-opcua-tree" class="net-tree">
+            <p class="muted">불러오는 중...</p>
+          </div>
+          <p class="muted net-footnote">
+            publisher 가 엣지 OPC-UA 구독 콜백에서 센 값입니다. 엣지가 SourceTimestamp 를 수집 주기 SSOT 대로 올려 주는지 봅니다.
+            도착률은 SourceTimestamp 간격이 SSOT 의 몇 배인지로 센 값이고, 판정 기준(정상 95% 이상, 주의 80% 이상)은 운영 기준이 정해지기 전의 잠정값입니다.
+            지연(수신 − SourceTimestamp)은 publisher 호스트와 현장 수집기의 시계가 맞아야 의미가 있습니다.
+            그 뒤 MQTT 발행 구간은 <a href="#network/mqtt">MQTT 발행 측정</a>에서 봅니다.
+          </p>
+        </section>
+
+        <section class="panel opcua-panel" id="network-mqtt" hidden>
+          <div class="opcua-head">
+            <div>
+              <h2>MQTT 발행 측정</h2>
+              <p class="muted" id="network-mqtt-status">publisher 계측을 확인하는 중...</p>
+            </div>
+            <span id="network-mqtt-badge" class="status-badge">확인 중</span>
+          </div>
+          <p class="muted net-meta" id="network-mqtt-meta"></p>
+          <div id="network-mqtt-tree" class="net-tree">
+            <p class="muted">불러오는 중...</p>
+          </div>
+          <p class="muted net-footnote">
+            <b>장비별 발행 주기</b>는 브로커에 실제로 올라간 메시지의 SourceTimestamp 간격으로 장비(<code>&lt;패키지&gt;/&lt;장비&gt;/#</code>)마다 수집 주기를 봅니다.
+            어느 호스트의 시계와도 무관합니다. 값이 안 바뀐 틱은 발행되지 않으므로 간격이 2틱 이상 벌어졌다고 틱이 빠진 것은 아닙니다.
+            틱이 빠졌는지는 <a href="#network/opcua">OPC-UA 통신 측정</a>의 도착률로 봅니다. 장비 판정은 발행 간격이 틱 격자 밖인 비율(5% 주의·25% 이상)만 쓰는 잠정 기준입니다.
+            그 아래 항목은 발행 처리를 봅니다. publisher 가 값을 대기열에 올린 뒤 브로커가 받을 때까지(대기 + PUBACK, 합계 p99 50 ms 주의·100 ms 이상),
+            publisher 의 브로커 왕복 프로브, 그 프로브를 viewer 가 받는 시간입니다. "SourceTimestamp → 브로커 수신"과 "발행 → viewer"는 시계가 맞아야 의미가 있습니다.
+          </p>
+        </section>
+      </main>
+
       <main class="app-view view-api" id="view-api" hidden>
         <div class="api-toolbar">
           <p class="muted">Swagger UI</p>
@@ -205,6 +255,7 @@
   </dialog>
 
   <script src="documentation.js?v=4"></script>
-  <script src="platform.js?v=17"></script>
+  <script src="network.js?v=3"></script>
+  <script src="platform.js?v=19"></script>
 </body>
 </html>

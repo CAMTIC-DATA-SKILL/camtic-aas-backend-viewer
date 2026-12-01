@@ -15,11 +15,12 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Optional
 
-from fastapi import APIRouter, HTTPException, Query
+from fastapi import APIRouter, HTTPException, Query, Request
 from mcap.reader import make_reader
 from pydantic import BaseModel, Field
 
 from config import settings
+from core.health import WorkerHealthTracker
 
 router = APIRouter(prefix="/api/mcap", tags=["mcap"])
 
@@ -469,6 +470,8 @@ def _decode(data: bytes) -> tuple[Any, Optional[int]]:
         return data.decode("utf-8", "replace"), None
     if isinstance(payload, dict) and "value" in payload:
         quality = payload.get("quality")
+        if quality is None:
+            quality = payload.get("statusCode")
         return payload.get("value"), int(quality) if isinstance(quality, (int, float)) else None
     return payload, None
 
@@ -596,6 +599,22 @@ def _read_messages(
                 )
             )
     return rows, truncated
+
+
+@router.get("/recorder")
+async def mcap_recorder_status(request: Request) -> dict[str, Any]:
+    """독립 mcap-recorder 워커의 최신 하트비트 및 설정 상태를 돌려준다."""
+    tracker = getattr(request.app.state, "worker_health", None)
+    heartbeat = tracker.get("mcap-recorder") if isinstance(tracker, WorkerHealthTracker) else None
+    rec = settings.mcap_recorder
+    return {
+        "configuredEnabled": rec.enabled,
+        "archiveDir": str(rec.archive_dir),
+        "reorderWindowS": rec.reorder_window_s,
+        "snapshotIntervalS": rec.snapshot_interval_s,
+        "rotateS": rec.rotate_s,
+        "heartbeat": heartbeat or {"worker": "mcap-recorder", "status": "unknown"},
+    }
 
 
 @router.get("/files", response_model=list[McapFileInfo])

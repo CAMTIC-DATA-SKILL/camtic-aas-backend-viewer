@@ -11,6 +11,7 @@ from basyx.aas.adapter.json import AASToJsonEncoder, object_store_to_json
 from basyx.aas.adapter.xml import write_aas_xml_file
 from fastapi import APIRouter, Depends, File, Form, HTTPException, Query, Request, UploadFile
 from fastapi.responses import FileResponse, Response, StreamingResponse
+from pydantic import BaseModel
 
 from .documentation import (
     Attachment,
@@ -24,11 +25,33 @@ from .opc_ua import OpcUaSession
 from .opcua_api import captured_property_values, get_opcua
 from .opcua_export import ARTIFACT_NAMES, generate_opcua_artifacts, list_artifacts
 from .repository import AasxPackage, AasxRepository, write_aasx_bytes
+from .property_edit import (
+    PropertyEditError,
+    read_revisions,
+    record_revision,
+    update_concept_field,
+    update_property_value,
+)
 from .serializers import TreeBuilder, decode_id, encode_id, package_summary
-from .simulation import build_simulation_payload, ensure_package_mesh
+from .simulation import build_simulation_payload, ensure_package_mesh, resolve_kinematics
 from .value_snapshot import capture_object_store
 
 router = APIRouter(prefix="/api")
+
+
+class PropertyValueUpdate(BaseModel):
+    submodelId: str
+    path: str
+    value: Any = None
+
+
+class ConceptFieldUpdate(BaseModel):
+    conceptId: str
+    field: str
+    value: Any = None
+    lang: Optional[str] = None
+    submodelId: Optional[str] = None
+    path: Optional[str] = None
 
 _ARTIFACT_MEDIA = {
     "nodeset.xml": "application/xml",
@@ -344,6 +367,73 @@ def download_package(
     return _serialize_package(package, file_format, repository, session)
 
 
+@router.patch("/packages/{package_id}/properties")
+def patch_property_value(
+    body: PropertyValueUpdate,
+    package: AasxPackage = Depends(get_loaded_package),
+    repository: AasxRepository = Depends(get_repository),
+) -> dict[str, Any]:
+    """Property 값을 수정하고 AASX에 저장한다. 빈 값이면 저장된 값을 지운다."""
+    try:
+        saved, updated = repository.update_and_rewrite(
+            package.id,
+            lambda pkg: update_property_value(pkg, body.submodelId, body.path, body.value),
+        )
+    except PropertyEditError as exc:
+        raise HTTPException(status_code=exc.status_code, detail=str(exc)) from exc
+    except KeyError as exc:
+        raise HTTPException(status_code=404, detail=f"Package '{package.id}' not found") from exc
+    except Exception as exc:
+        raise HTTPException(status_code=500, detail=f"Failed to update property: {exc}") from exc
+    updated["packageId"] = saved.id
+    updated["history"] = record_revision(repository.layout.package_config_path(saved.id), updated)
+    return updated
+
+
+@router.patch("/packages/{package_id}/concepts")
+def patch_concept_field(
+    body: ConceptFieldUpdate,
+    package: AasxPackage = Depends(get_loaded_package),
+    repository: AasxRepository = Depends(get_repository),
+) -> dict[str, Any]:
+    """Concept Description의 개념 이름, 단위, 데이터 타입을 수정하고 개념 개정을 남긴다."""
+    try:
+        saved, updated = repository.update_and_rewrite(
+            package.id,
+            lambda pkg: update_concept_field(pkg, body.conceptId, body.field, body.value, body.lang),
+        )
+    except PropertyEditError as exc:
+        raise HTTPException(status_code=exc.status_code, detail=str(exc)) from exc
+    except KeyError as exc:
+        raise HTTPException(status_code=404, detail=f"Package '{package.id}' not found") from exc
+    except Exception as exc:
+        raise HTTPException(status_code=500, detail=f"Failed to update concept: {exc}") from exc
+    updated["packageId"] = saved.id
+    updated["submodelId"] = body.submodelId
+    updated["path"] = body.path
+    if body.submodelId and body.path:
+        updated["history"] = record_revision(repository.layout.package_config_path(saved.id), updated)
+    else:
+        updated["history"] = []
+    return updated
+
+
+@router.get("/packages/{package_id}/properties/history")
+def get_property_history(
+    submodelId: str,
+    path: str,
+    package: AasxPackage = Depends(get_loaded_package),
+    repository: AasxRepository = Depends(get_repository),
+) -> dict[str, Any]:
+    """Property 값 수정으로 올라간 서브모델 개정 이력을 최신순으로 반환한다."""
+    return {
+        "packageId": package.id,
+        "submodelId": submodelId,
+        "path": path,
+        "entries": read_revisions(repository.layout.package_config_path(package.id), submodelId, path),
+    }
+
+
 @router.get("/packages/{package_id}/tree")
 def get_package_tree(
     request: Request, package: AasxPackage = Depends(get_loaded_package)
@@ -514,6 +604,23 @@ def get_simulation_mesh(
         path=mesh_path,
         media_type="model/gltf-binary",
         filename=Path(mesh_path).name,
+        headers={"Cache-Control": "no-store"},
+    )
+
+
+@router.get("/packages/{package_id}/simulation/urdf")
+def get_simulation_urdf(
+    package: AasxPackage = Depends(get_loaded_package),
+    repository: AasxRepository = Depends(get_repository),
+) -> Response:
+    """urdf-loader 에 넘길 URDF. Documentation 첨부 URDF가 없으면 링크 이름 기반 추정 URDF를 합성한다."""
+    info = ensure_package_mesh(repository, package)
+    kin = resolve_kinematics(package, list(info.get("parts") or []))
+    if not kin["urdfText"]:
+        raise HTTPException(status_code=404, detail="시뮬레이션용 URDF가 없습니다. Documentation에 .urdf를 첨부하세요.")
+    return Response(
+        content=kin["urdfText"],
+        media_type="application/xml; charset=utf-8",
         headers={"Cache-Control": "no-store"},
     )
 

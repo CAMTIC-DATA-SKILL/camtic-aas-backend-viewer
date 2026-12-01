@@ -1,0 +1,8 @@
+[Unit]
+Description=CAMTIC Data Acquisition & Recording Pipeline
+Documentation=file://@ROOT@/docs/MCAP.md
+Wants=camtic-aas-publisher.service camtic-tsdb-worker.service camtic-mcap-recorder.service
+After=camtic-aas-publisher.service camtic-tsdb-worker.service camtic-mcap-recorder.service
+
+[Install]
+WantedBy=multi-user.target

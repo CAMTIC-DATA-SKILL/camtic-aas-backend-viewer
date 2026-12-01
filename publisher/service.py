@@ -13,7 +13,9 @@ from app.opc_ua.client import DataChange, OpcUaClient
 from app.opc_ua.values import serialize_value
 from app.opcua_catalog import CatalogServer, load_catalog
 
+from .cadence import OpcUaCadenceMonitor, to_us
 from .outbound import TopicOutbound
+from .publish_stats import MqttPublishMonitor
 
 logger = LogSetup.get_logger(__name__)
 
@@ -27,6 +29,7 @@ def publisher_opcua_config() -> tuple[CatalogServer, OpcUaConfig]:
     server = load_catalog().default_server()
     if server is None:
         raise LookupError("OPC-UA 카탈로그에 기본 서버가 없습니다.")
+    reverse = settings.opcua.reverse_connect if server.reverse_connect is None else server.reverse_connect
     cfg = replace(
         settings.opcua,
         endpoint=server.endpoint,
@@ -36,6 +39,9 @@ def publisher_opcua_config() -> tuple[CatalogServer, OpcUaConfig]:
         application_uri="urn:camtic:aas:opcua:publisher",
         server_id=server.id,
         connect_max_retries=1,
+        reverse_connect=reverse,
+        reverse_listen_host=server.reverse_listen_host or settings.opcua.reverse_listen_host,
+        reverse_listen_port=server.reverse_listen_port or settings.opcua.reverse_listen_port,
     )
     return server, cfg
 
@@ -44,14 +50,23 @@ def queue_change(
     outbound: TopicOutbound,
     index: dict[str, list[PublishPoint]],
     change: DataChange,
+    monitor: OpcUaCadenceMonitor | None = None,
 ) -> None:
     points = index.get(change.node_id)
     if not points:
         return
+    package_id = points[0].package_id
+    # 구독 직후의 초기 값은 오래된 SourceTimestamp 를 가질 수 있어 발행 지연 통계에서 뺀다.
+    fresh = True
+    if monitor is not None:
+        # 값 중복 제거 앞에서 센다. 엣지가 실제로 올린 알림 수를 보려는 것이다.
+        fresh = monitor.record(package_id, change)
     value = serialize_value(change.value)
     signature = value_signature(value, change.status)
     for point in points:
         if not outbound.needs(point.topic, signature):
+            if monitor is not None:
+                monitor.note_deduped(point.package_id)
             continue
         payload = encode_payload(
             package_id=point.package_id,
@@ -62,18 +77,37 @@ def queue_change(
             source_timestamp=change.source_timestamp,
             status_code=change.status_code,
         )
-        outbound.offer(point.topic, payload, signature)
+        replaced = outbound.offer(
+            point.topic, payload, signature, to_us(change.source_timestamp) if fresh else None
+        )
+        if monitor is not None:
+            monitor.note_offered(point.package_id, coalesced=replaced)
 
 
 async def run_publisher(stop: asyncio.Event) -> None:
     if settings.mqtt.client_id == settings.mqtt.publisher_client_id:
         logger.warning("MQTT 클라이언트 ID 가 구독 측과 같습니다. 브로커가 한쪽 연결을 끊습니다.")
-    outbound = TopicOutbound()
+    monitor_cfg = settings.network_monitor
+    monitor = OpcUaCadenceMonitor(
+        nominal_ms=monitor_cfg.nominal_interval_ms,
+        window_s=monitor_cfg.window_s,
+    )
+    publish_monitor = MqttPublishMonitor(
+        window_s=monitor_cfg.window_s,
+        nominal_ms=monitor_cfg.nominal_interval_ms,
+        topic_prefix=settings.mqtt.topic_prefix,
+    )
+    outbound = TopicOutbound(
+        monitor,
+        monitor_cfg.publish_interval_s,
+        publish_monitor,
+        monitor_cfg.probe_interval_s,
+    )
     mqtt_task = asyncio.create_task(outbound.run(settings.mqtt, stop), name="mqtt-publisher")
     try:
         while not stop.is_set():
             try:
-                await _serve_opcua(outbound, stop)
+                await _serve_opcua(outbound, stop, monitor)
             except asyncio.CancelledError:
                 raise
             except Exception as exc:
@@ -88,7 +122,11 @@ async def run_publisher(stop: asyncio.Event) -> None:
             pass
 
 
-async def _serve_opcua(outbound: TopicOutbound, stop: asyncio.Event) -> None:
+async def _serve_opcua(
+    outbound: TopicOutbound,
+    stop: asyncio.Event,
+    monitor: OpcUaCadenceMonitor | None = None,
+) -> None:
     if stop.is_set():
         return
     try:
@@ -112,21 +150,39 @@ async def _serve_opcua(outbound: TopicOutbound, stop: asyncio.Event) -> None:
     outbound.reset_sent()
     index = index_by_node(plan)
     node_ids = list(dict.fromkeys(point.node_id for point in plan))
+    if monitor is not None:
+        per_package: dict[str, set[str]] = {}
+        for point in plan:
+            per_package.setdefault(point.package_id, set()).add(point.node_id)
+        monitor.bind_plan({package_id: len(nodes) for package_id, nodes in per_package.items()})
     client = OpcUaClient(cfg)
 
     async def on_change(change: DataChange) -> None:
-        queue_change(outbound, index, change)
+        queue_change(outbound, index, change, monitor)
 
     try:
         await client.connect()
         loop = asyncio.get_running_loop()
-        client.set_connection_lost_hook(lambda _exc: loop.call_soon_threadsafe(outbound.reset_sent))
+
+        def on_connection_lost(_exc: object) -> None:
+            loop.call_soon_threadsafe(outbound.reset_sent)
+            if monitor is not None:
+                loop.call_soon_threadsafe(monitor.session_lost)
+
+        client.set_connection_lost_hook(on_connection_lost)
         missing: list[str] = []
         for start in range(0, len(node_ids), _SUBSCRIBE_CHUNK):
             _subscription, failed = await client.subscribe(
                 node_ids[start : start + _SUBSCRIBE_CHUNK], on_change
             )
             missing.extend(failed)
+        if monitor is not None:
+            monitor.session_open(
+                server_id=server.id,
+                endpoint=server.endpoint,
+                variables=len(plan),
+                missing=len(missing),
+            )
         logger.info(
             "MQTT 발행 시작: server=%s endpoint=%s variables=%d missing=%d",
             server.id,
@@ -135,7 +191,7 @@ async def _serve_opcua(outbound: TopicOutbound, stop: asyncio.Event) -> None:
             len(missing),
         )
         retry = asyncio.create_task(
-            _retry_missing(client, on_change, missing, stop),
+            _retry_missing(client, on_change, missing, stop, monitor),
             name="opcua-missing-retry",
         )
         try:
@@ -144,6 +200,8 @@ async def _serve_opcua(outbound: TopicOutbound, stop: asyncio.Event) -> None:
             retry.cancel()
             await asyncio.gather(retry, return_exceptions=True)
     finally:
+        if monitor is not None:
+            monitor.session_closed()
         await client.disconnect()
 
 
@@ -152,6 +210,7 @@ async def _retry_missing(
     on_change,
     missing: list[str],
     stop: asyncio.Event,
+    monitor: OpcUaCadenceMonitor | None = None,
 ) -> None:
     """구독 시점에 없던 노드가 나중에 생기면 다시 구독한다."""
     pending = list(dict.fromkeys(missing))
@@ -168,6 +227,8 @@ async def _retry_missing(
             )
             still.extend(failed)
         gained = len(pending) - len(still)
+        if gained and monitor is not None:
+            monitor.update_missing(len(still))
         if gained:
             logger.info("나중에 생긴 노드 구독: %d개, 아직 없음 %d개", gained, len(still))
         pending = still

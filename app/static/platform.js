@@ -33,29 +33,48 @@ const state = {
 function parseView() {
   const hash = (window.location.hash || "#home").replace(/^#/, "");
   if (hash === "api") return "api";
+  if (hash === "utility/network") {
+    // 예전 주소(#utility/network)는 네트워크 메뉴로 보낸다.
+    window.location.replace("#network/opcua");
+    return "network";
+  }
+  if (hash === "network" || hash.startsWith("network/")) return "network";
   if (hash === "utility" || hash.startsWith("utility/")) return "utility";
   return "home";
 }
 
 function utilityPage() {
   const hash = (window.location.hash || "").replace(/^#/, "");
-  return hash === "utility/mqtt" ? "mqtt" : "opcua";
+  if (hash === "utility/mqtt") return "mqtt";
+  return "opcua";
+}
+
+function networkPage() {
+  const hash = (window.location.hash || "").replace(/^#/, "");
+  return hash === "network/mqtt" ? "mqtt" : "opcua";
 }
 
 function showView(name) {
   state.view = name;
   $("view-home").hidden = name !== "home";
   $("view-utility").hidden = name !== "utility";
+  $("view-network").hidden = name !== "network";
   $("view-api").hidden = name !== "api";
   $("home-actions").hidden = name !== "home";
 
   const page = name === "utility" ? utilityPage() : "";
   $("utility-opcua").hidden = page !== "opcua";
   $("utility-mqtt").hidden = page !== "mqtt";
+  const netPage = name === "network" ? networkPage() : "";
+  $("network-opcua").hidden = netPage !== "opcua";
+  $("network-mqtt").hidden = netPage !== "mqtt";
   $("nav-home").classList.toggle("active", name === "home");
   $("nav-utility").classList.toggle("active", name === "utility");
   $("nav-utility-opcua").classList.toggle("active", page === "opcua");
   $("nav-utility-mqtt").classList.toggle("active", page === "mqtt");
+  $("nav-network").classList.toggle("active", name === "network");
+  $("nav-network-opcua").classList.toggle("active", netPage === "opcua");
+  $("nav-network-mqtt").classList.toggle("active", netPage === "mqtt");
   $("nav-api").classList.toggle("active", name === "api");
 
   if (page === "opcua" && !state.opcua.statusLoaded) {
@@ -64,6 +83,8 @@ function showView(name) {
   }
   if (page === "mqtt") startMqttPoll();
   else stopMqttPoll();
+  if (netPage) startNetworkPoll(netPage);
+  else stopNetworkPoll();
   if (name === "api" && !state.apiDocsLoaded) {
     state.apiDocsLoaded = true;
     $("api-docs-frame").src = "/docs";

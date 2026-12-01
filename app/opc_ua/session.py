@@ -144,7 +144,7 @@ class OpcUaSession:
 
     def status(self) -> dict[str, Any]:
         cfg = self._client.config if self._client is not None else self._default_cfg
-        return {
+        payload: dict[str, Any] = {
             "connected": self.is_connected,
             "endpoint": cfg.endpoint,
             "clientName": cfg.client_name,
@@ -156,7 +156,18 @@ class OpcUaSession:
             "latestCount": len(self._latest),
             "liveSource": self._live_source,
             "mqttConnected": self._mqtt_online,
+            "reverseConnect": cfg.reverse_connect,
+            "listening": bool(self._client.listening) if self._client is not None else False,
         }
+        if cfg.reverse_connect:
+            payload["reverseListenHost"] = cfg.reverse_listen_host
+            payload["reverseListenPort"] = cfg.reverse_listen_port
+            payload["reverseListenEndpoint"] = cfg.reverse_listen_endpoint
+            rhe = self._client.last_reverse_hello if self._client is not None else None
+            if rhe is not None:
+                payload["reverseServerUri"] = rhe.server_uri
+                payload["reverseEndpointUrl"] = rhe.endpoint_url
+        return payload
 
     async def connect(
         self,
@@ -166,6 +177,12 @@ class OpcUaSession:
         security_policy: Optional[str] = None,
         security_mode: Optional[str] = None,
         catalog_server_id: Optional[str] = None,
+        *,
+        reverse_connect: Optional[bool] = None,
+        reverse_listen_host: Optional[str] = None,
+        reverse_listen_port: Optional[int] = None,
+        reverse_hello_timeout: Optional[float] = None,
+        reverse_server_uri: Optional[str] = None,
     ) -> dict[str, Any]:
         cfg = self._overlay(
             endpoint=endpoint,
@@ -173,9 +190,16 @@ class OpcUaSession:
             password=password,
             security_policy=security_policy,
             security_mode=security_mode,
+            reverse_connect=reverse_connect,
+            reverse_listen_host=reverse_listen_host,
+            reverse_listen_port=reverse_listen_port,
+            reverse_hello_timeout=reverse_hello_timeout,
+            reverse_server_uri=reverse_server_uri,
         )
         self._cancel_restore()
         restore = False
+        old_client: OpcUaClient | None = None
+        need_connect = False
         async with self._lock:
             if catalog_server_id is not None:
                 incoming = catalog_server_id or None
@@ -183,23 +207,43 @@ class OpcUaSession:
                 if incoming or self._live_source != "mqtt":
                     self._catalog_server_id = incoming
             if self._client is not None:
-                if self._client.is_connected and self._client.config.endpoint == cfg.endpoint:
+                same = (
+                    self._client.is_connected
+                    and self._client.config.endpoint == cfg.endpoint
+                    and self._client.config.reverse_connect == cfg.reverse_connect
+                    and self._client.config.reverse_listen_port == cfg.reverse_listen_port
+                )
+                if same:
                     logger.info(
-                        "OPC-UA 이미 연결됨: endpoint=%s server=%s",
+                        "OPC-UA 이미 연결됨: endpoint=%s server=%s reverse=%s",
                         cfg.endpoint,
                         self._catalog_server_id or "-",
+                        cfg.reverse_connect,
                     )
                     restore = bool(self._desired_node_ids)
                 else:
-                    await self._client.disconnect()
+                    old_client = self._client
+                    self._client = None
                     self._release_opcua(clear_live=self._live_source != "mqtt")
-                    client = OpcUaClient(cfg)
-                    await self._attach_client(client)
+                    need_connect = True
                     restore = False
             else:
-                client = OpcUaClient(cfg)
-                await self._attach_client(client)
+                need_connect = True
                 restore = bool(self._desired_node_ids)
+
+        if old_client is not None:
+            await old_client.disconnect()
+
+        if need_connect:
+            # reverse listen 대기 중 API 락을 잡지 않는다.
+            client = OpcUaClient(cfg)
+            await client.connect()
+            client.set_connection_lost_hook(self._on_client_lost)
+            async with self._lock:
+                if self._client is not None:
+                    await client.disconnect()
+                else:
+                    self._client = client
 
         if restore:
             await self.restore_subscription()
@@ -447,10 +491,37 @@ class OpcUaSession:
         delay = 2.0
         for attempt in range(5):
             await asyncio.sleep(delay)
-            if not self._desired_node_ids or self._client is None:
+            if not self._desired_node_ids:
                 return
             try:
-                await self.restore_subscription()
+                client = self._client
+                if client is not None and client.reverse_connect:
+                    desired = list(self._desired_node_ids)
+                    packages = list(self.subscribe_package_ids)
+                    cfg = client.config
+                    catalog_id = self._catalog_server_id
+                    old = client
+                    async with self._lock:
+                        if self._client is old:
+                            self._client = None
+                        self._subscribed = []
+                        self._desired_node_ids = desired
+                    await old.disconnect()
+                    replacement = OpcUaClient(cfg)
+                    await replacement.connect()
+                    replacement.set_connection_lost_hook(self._on_client_lost)
+                    async with self._lock:
+                        if self._client is not None:
+                            await replacement.disconnect()
+                            return
+                        self._client = replacement
+                        self._catalog_server_id = catalog_id
+                        self._desired_node_ids = desired
+                        await self._subscribe_locked(desired, packages, replace_packages=True)
+                else:
+                    if self._client is None:
+                        return
+                    await self.restore_subscription()
                 logger.info("구독 복구: %d개 노드", len(self._desired_node_ids))
                 return
             except asyncio.CancelledError:
@@ -474,6 +545,11 @@ class OpcUaSession:
         password: Optional[str],
         security_policy: Optional[str],
         security_mode: Optional[str],
+        reverse_connect: Optional[bool] = None,
+        reverse_listen_host: Optional[str] = None,
+        reverse_listen_port: Optional[int] = None,
+        reverse_hello_timeout: Optional[float] = None,
+        reverse_server_uri: Optional[str] = None,
     ) -> OpcUaConfig:
         updates: dict[str, Any] = {}
         if endpoint:
@@ -486,4 +562,14 @@ class OpcUaSession:
             updates["security_policy"] = security_policy
         if security_mode:
             updates["security_mode"] = security_mode
+        if reverse_connect is not None:
+            updates["reverse_connect"] = reverse_connect
+        if reverse_listen_host:
+            updates["reverse_listen_host"] = reverse_listen_host
+        if reverse_listen_port is not None:
+            updates["reverse_listen_port"] = reverse_listen_port
+        if reverse_hello_timeout is not None:
+            updates["reverse_hello_timeout"] = reverse_hello_timeout
+        if reverse_server_uri is not None:
+            updates["reverse_server_uri"] = reverse_server_uri or None
         return replace(self._default_cfg, **updates) if updates else self._default_cfg

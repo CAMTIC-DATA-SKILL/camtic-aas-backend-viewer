@@ -56,6 +56,33 @@ def test_engineering_live_keeps_subscribed_package_values():
     assert result["values"][0]["path"] == "JointPosition.J1"
 
 
+def test_engineering_live_reports_bad_waiting_for_initial_data():
+    pkg = "Reeman_AMR_AAS_Template_v0.2"
+    nid = f"ns=1;s={pkg}/Reeman_AMR/OperationalData/CurrentSpeed"
+    session = OpcUaSession()
+    session.bind_mqtt_catalog("default", [pkg])
+    session.set_mqtt_online(True)
+    session._latest[nid] = {
+        "nodeId": nid,
+        "value": None,
+        "status": "BadWaitingForInitialData",
+        "isGood": False,
+    }
+    nodes = [
+        {
+            "nodeId": nid,
+            "browseName": "CurrentSpeed",
+            "aasPath": f"/{pkg}/Reeman_AMR/OperationalData/CurrentSpeed",
+        }
+    ]
+    result = engineering_live_response(nodes, session, pkg, field_namespace=1, equipment_kind="AMR")
+    assert result["subscribeMatch"] is True
+    assert result["values"] == []
+    assert result["frame"]["equipmentType"] == "AMR"
+    assert result["frame"]["error"] == "BadWaitingForInitialData"
+    assert "BadWaitingForInitialData" in result["message"]
+
+
 def test_engineering_live_hides_cache_from_other_package():
     session = _session_with_hh7_cache()
     nodes = [

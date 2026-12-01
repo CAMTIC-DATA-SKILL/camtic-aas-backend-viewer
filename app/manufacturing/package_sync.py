@@ -28,6 +28,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from utils.log_setup import LogSetup
 
+from ..equipment_kind import classify_equipment
 from ..opcua_export import load_engineering_nodes
 from ..opcua_mapping import rewrite_node_id, split_engineering_path
 from .models import AasNodeMapping, Equipment, EquipmentNode
@@ -178,22 +179,6 @@ def _ident(records: Sequence[dict[str, Any]], package_id: str) -> dict[str, str]
     return values
 
 
-def _equipment_type(asset_type: Optional[str], package_id: str, shell_id: str, display: str,
-                    submodels: set[str]) -> str:
-    blob = " ".join((asset_type or "", package_id, shell_id, display)).lower()
-    if "plc" in blob:
-        return "PLC"
-    if any(token in blob for token in ("amr", "agv", "scout")):
-        return "AMR"
-    if "sensor" in blob and "robot" not in blob:
-        return "SENSOR"
-    if "robot" in blob or "RobotKinematicState" in submodels:
-        return "ROBOT"
-    if "OperationalData" in submodels:
-        return "AMR"
-    return "MACHINE"
-
-
 def _acquisition_rules(records: Sequence[dict[str, Any]], package_id: str) -> list[_Rule]:
     groups: dict[str, dict[str, str]] = {}
     for record in records:
@@ -322,7 +307,7 @@ def plan_from_records(
     return EquipmentPlan(
         package_id=package_id,
         equipment_id=equipment_id,
-        equipment_type=_equipment_type(ident.get("AssetType"), package_id, aas_id, display, set(submodels)),
+        equipment_type=classify_equipment(ident.get("AssetType"), package_id, aas_id, display, submodels),
         equipment_name=display,
         manufacturer=ident.get("ManufacturerName"),
         model_name=model_name,

@@ -35,6 +35,11 @@ class CatalogServer:
     security_mode: str = "SignAndEncrypt"
     aas_ids: tuple[str, ...] = ()
     node_id_namespace: Optional[int] = None
+    reverse_connect: Optional[bool] = None
+    reverse_listen_host: Optional[str] = None
+    reverse_listen_port: Optional[int] = None
+    reverse_hello_timeout: Optional[float] = None
+    reverse_server_uri: Optional[str] = None
 
     @property
     def aas_id(self) -> str:
@@ -54,6 +59,16 @@ class CatalogServer:
             payload["aasIds"] = list(self.aas_ids)
         if self.node_id_namespace is not None:
             payload["nodeIdNamespace"] = self.node_id_namespace
+        if self.reverse_connect is not None:
+            payload["reverseConnect"] = self.reverse_connect
+        if self.reverse_listen_host:
+            payload["reverseListenHost"] = self.reverse_listen_host
+        if self.reverse_listen_port is not None:
+            payload["reverseListenPort"] = self.reverse_listen_port
+        if self.reverse_hello_timeout is not None:
+            payload["reverseHelloTimeout"] = self.reverse_hello_timeout
+        if self.reverse_server_uri:
+            payload["reverseServerUri"] = self.reverse_server_uri
         return payload
 
 
@@ -161,7 +176,56 @@ def _parse_server(raw: dict[str, Any], index: int) -> CatalogServer:
         security_mode=str(raw.get("securityMode") or "SignAndEncrypt").strip() or "SignAndEncrypt",
         aas_ids=_parse_aas_ids(raw, index),
         node_id_namespace=_parse_namespace(raw.get("nodeIdNamespace"), index),
+        reverse_connect=_parse_optional_bool(raw.get("reverseConnect"), index, "reverseConnect"),
+        reverse_listen_host=_parse_optional_str(raw.get("reverseListenHost")),
+        reverse_listen_port=_parse_optional_int(raw.get("reverseListenPort"), index, "reverseListenPort", minimum=1),
+        reverse_hello_timeout=_parse_optional_float(
+            raw.get("reverseHelloTimeout"), index, "reverseHelloTimeout", minimum=0.0
+        ),
+        reverse_server_uri=_parse_optional_str(raw.get("reverseServerUri")),
     )
+
+
+def _parse_optional_str(raw: Any) -> Optional[str]:
+    text = str(raw or "").strip()
+    return text or None
+
+
+def _parse_optional_bool(raw: Any, index: int, field: str) -> Optional[bool]:
+    if raw is None or raw == "":
+        return None
+    if isinstance(raw, bool):
+        return raw
+    text = str(raw).strip().lower()
+    if text in {"1", "true", "yes", "on"}:
+        return True
+    if text in {"0", "false", "no", "off"}:
+        return False
+    raise ValueError(f"servers[{index}].{field} 는 bool 이어야 합니다.")
+
+
+def _parse_optional_int(raw: Any, index: int, field: str, *, minimum: int | None = None) -> Optional[int]:
+    if raw is None or raw == "":
+        return None
+    try:
+        value = int(raw)
+    except (TypeError, ValueError) as exc:
+        raise ValueError(f"servers[{index}].{field} 는 정수여야 합니다.") from exc
+    if minimum is not None and value < minimum:
+        raise ValueError(f"servers[{index}].{field} 는 {minimum} 이상이어야 합니다.")
+    return value
+
+
+def _parse_optional_float(raw: Any, index: int, field: str, *, minimum: float | None = None) -> Optional[float]:
+    if raw is None or raw == "":
+        return None
+    try:
+        value = float(raw)
+    except (TypeError, ValueError) as exc:
+        raise ValueError(f"servers[{index}].{field} 는 숫자여야 합니다.") from exc
+    if minimum is not None and value < minimum:
+        raise ValueError(f"servers[{index}].{field} 는 {minimum} 이상이어야 합니다.")
+    return value
 
 
 def _parse_aas_ids(raw: dict[str, Any], index: int) -> tuple[str, ...]:

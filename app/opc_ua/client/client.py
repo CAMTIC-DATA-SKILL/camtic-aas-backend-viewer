@@ -5,6 +5,7 @@ import inspect
 from collections.abc import Awaitable, Callable, Iterable
 from dataclasses import dataclass
 from typing import Any
+from urllib.parse import urlparse
 
 from asyncua import Client, Node, ua
 from asyncua.common.subscription import Subscription
@@ -12,6 +13,7 @@ from asyncua.common.subscription import Subscription
 from config import OpcUaConfig, settings
 from utils.log_setup import LogSetup
 
+from ..reverse import ReverseConnectError, ReverseHello, attach_transport_to_uaclient, wait_for_reverse_socket
 from .handler import DataChangeCallback, SubscriptionHandler
 
 logger = LogSetup.get_logger(__name__)
@@ -48,9 +50,23 @@ class OpcUaClient:
         self._client: Client | None = None
         self._subscriptions: list[Subscription] = []
         self._connection_lost_hook: ConnectionLostHook | None = None
+        self._last_reverse_hello: ReverseHello | None = None
+        self._listening = False
 
     def set_connection_lost_hook(self, hook: ConnectionLostHook | None) -> None:
         self._connection_lost_hook = hook
+
+    @property
+    def reverse_connect(self) -> bool:
+        return bool(self._cfg.reverse_connect)
+
+    @property
+    def last_reverse_hello(self) -> ReverseHello | None:
+        return self._last_reverse_hello
+
+    @property
+    def listening(self) -> bool:
+        return self._listening
 
     async def __aenter__(self) -> OpcUaClient:
         await self.connect()
@@ -84,11 +100,13 @@ class OpcUaClient:
 
     async def _build_client(self) -> Client:
         cfg = self._cfg
+        # Reverse 모드는 dial-out 재연결이 불가능하므로 asyncua auto_reconnect 를 끈다.
+        auto_reconnect = False if cfg.reverse_connect else cfg.auto_reconnect
         client = Client(
             url=cfg.endpoint,
             timeout=cfg.timeout,
             watchdog_intervall=cfg.watchdog_interval,
-            auto_reconnect=cfg.auto_reconnect,
+            auto_reconnect=auto_reconnect,
             reconnect_max_delay=cfg.reconnect_max_delay,
         )
         client.name = cfg.client_name
@@ -108,7 +126,32 @@ class OpcUaClient:
                 parts.append(str(cfg.server_cert))
             await client.set_security_string(",".join(parts))
 
+        if cfg.reverse_connect:
+            client.connect_socket = self._make_reverse_connect_socket(client)  # type: ignore[method-assign]
+
         return client
+
+    def _make_reverse_connect_socket(self, client: Client):
+        cfg = self._cfg
+
+        async def connect_socket() -> None:
+            self._listening = True
+            try:
+                transport, rhe, leftover = await wait_for_reverse_socket(
+                    cfg.reverse_listen_host,
+                    cfg.reverse_listen_port,
+                    timeout=cfg.reverse_hello_timeout,
+                    allowed_server_uri=cfg.reverse_server_uri,
+                )
+            finally:
+                self._listening = False
+            self._last_reverse_hello = rhe
+            # Hello/CreateSession EndpointUrl 은 ReverseHello 논리 URL 을 쓴다.
+            if rhe.endpoint_url:
+                client._server_url = urlparse(rhe.endpoint_url)
+            await attach_transport_to_uaclient(client.uaclient, transport, leftover)
+
+        return connect_socket
 
     async def connect(self) -> None:
         if self._client is not None:
@@ -119,13 +162,19 @@ class OpcUaClient:
         while True:
             attempt += 1
             client = await self._build_client()
+            target = (
+                f"reverse listen {cfg.reverse_listen_host}:{cfg.reverse_listen_port}"
+                if cfg.reverse_connect
+                else cfg.endpoint
+            )
             try:
-                logger.info("OPC UA 서버 접속 시도 (%d회차): %s", attempt, cfg.endpoint)
+                logger.info("OPC UA 서버 접속 시도 (%d회차): %s", attempt, target)
                 await client.connect()
-            except (OSError, asyncio.TimeoutError, ua.UaError) as e:
+            except (OSError, asyncio.TimeoutError, ua.UaError, ReverseConnectError, TimeoutError) as e:
+                logger.warning("OPC UA 서버 접속 실패 상세: type=%s repr=%r", type(e).__name__, e)
                 if 0 < cfg.connect_max_retries <= attempt:
                     raise OpcUaClientError(
-                        f"OPC UA 서버 접속 실패 ({attempt}회 시도): {cfg.endpoint}"
+                        f"OPC UA 서버 접속 실패 ({attempt}회 시도): {target}: {type(e).__name__}: {e!r}"
                     ) from e
                 logger.warning(
                     "OPC UA 서버 접속 실패: %r - %.1f초 후 재시도", e, cfg.connect_retry_interval
@@ -134,7 +183,16 @@ class OpcUaClient:
                 continue
 
             self._client = client
-            logger.info("OPC UA 서버 접속 성공: %s", cfg.endpoint)
+            if cfg.reverse_connect and self._last_reverse_hello is not None:
+                logger.info(
+                    "OPC UA reverse 접속 성공: listen=%s:%s serverUri=%s helloEndpoint=%s",
+                    cfg.reverse_listen_host,
+                    cfg.reverse_listen_port,
+                    self._last_reverse_hello.server_uri,
+                    cfg.endpoint,
+                )
+            else:
+                logger.info("OPC UA 서버 접속 성공: %s", cfg.endpoint)
             return
 
     async def disconnect(self) -> None:
@@ -148,6 +206,7 @@ class OpcUaClient:
             logger.exception("OPC UA 서버 연결 종료 중 오류")
         finally:
             self._client = None
+            self._listening = False
             logger.info("OPC UA 서버 연결 종료: %s", self._cfg.endpoint)
 
     async def _on_connection_lost(self, exc: Exception) -> None:

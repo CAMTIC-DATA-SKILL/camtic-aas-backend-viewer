@@ -65,10 +65,11 @@ class ManufacturingRuntime:
     engine: AsyncEngine
     sessions: async_sessionmaker
     nodes: NodeCache
-    recorder: Any = None     # OpcUaRecorder (MFG_RECORD_OPCUA)
+    recorder: Any = None     # OpcUaRecorder (MFG_IN_APP_WORKER=true 일 때만 로컬 보유)
     opcua: Any = None        # OpcUaSession (구독 설정 확인용)
     alarms: Any = None       # AlarmEngine
     package_sync: Any = None  # PackageSync (AASX 템플릿 → 설비 메타)
+    worker_health: Any = None  # WorkerHealthTracker (독립 tsdb-worker 하트비트 조회용)
 
 
 def error(status: int, code: str, message: str) -> HTTPException:
@@ -316,10 +317,29 @@ async def ts_db_status(runtime: ManufacturingRuntime = Depends(get_runtime)):
         if not is_db_unavailable(exc):
             raise
         status = {"db_connected": False, "error": "db_unavailable"}
-    status["ingest_performance"] = INGEST_STATS.snapshot()
-    status["alarm_engine"] = runtime.alarms.status() if runtime.alarms else {"enabled": False}
-    status["opcua_recorder"] = runtime.recorder.status() if runtime.recorder else {"enabled": False}
-    status["package_sync"] = runtime.package_sync.status() if runtime.package_sync else {"enabled": False}
+    tsdb_hb = runtime.worker_health.get("tsdb-worker") if runtime.worker_health is not None else None
+    status["ingest_performance"] = (
+        tsdb_hb["ingest_performance"]
+        if (runtime.recorder is None and isinstance(tsdb_hb, dict) and "ingest_performance" in tsdb_hb)
+        else INGEST_STATS.snapshot()
+    )
+    status["alarm_engine"] = (
+        runtime.alarms.status()
+        if runtime.alarms
+        else (tsdb_hb.get("alarm_engine", {"enabled": False}) if isinstance(tsdb_hb, dict) else {"enabled": False})
+    )
+    status["opcua_recorder"] = (
+        runtime.recorder.status()
+        if runtime.recorder
+        else (tsdb_hb.get("opcua_recorder", {"enabled": False}) if isinstance(tsdb_hb, dict) else {"enabled": False})
+    )
+    status["package_sync"] = (
+        runtime.package_sync.status()
+        if runtime.package_sync
+        else (tsdb_hb.get("package_sync", {"enabled": False}) if isinstance(tsdb_hb, dict) else {"enabled": False})
+    )
+    if runtime.worker_health is not None:
+        status["workers"] = runtime.worker_health.snapshot()
     if runtime.opcua is not None:
         opcua = runtime.opcua.status()
         status["opcua_subscription"] = {

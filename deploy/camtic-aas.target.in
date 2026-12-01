@@ -1,8 +1,8 @@
 [Unit]
-Description=CAMTIC AAS
+Description=CAMTIC AAS Platform (Pipeline + Web Viewer)
 Documentation=file://@ROOT@/README.md
-Wants=camtic-aas-backend-viewer.service camtic-aas-publisher.service
-After=camtic-aas-backend-viewer.service camtic-aas-publisher.service
+Wants=camtic-pipeline.target camtic-aas-backend-viewer.service
+After=camtic-pipeline.target camtic-aas-backend-viewer.service
 
 [Install]
 WantedBy=multi-user.target

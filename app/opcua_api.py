@@ -11,6 +11,7 @@ from pydantic import BaseModel, Field
 from config import settings
 from utils.log_setup import LogSetup
 
+from .equipment_kind import ROBOT_LIVE_SUBMODELS, classify_from_records, live_submodels_for
 from .live_frame import frame_from_mapping
 from .mqtt_feed import MqttFeed
 from .opc_ua import OpcUaClientError, OpcUaSession
@@ -95,6 +96,7 @@ def empty_live_response(
     *,
     aas_id: str = "",
     source: str = "engineering",
+    equipment_kind: str = "",
 ) -> dict[str, Any]:
     return {
         "packageId": package_id,
@@ -112,6 +114,7 @@ def empty_live_response(
             connected=False,
             package_id=package_id,
             aas_id=aas_id,
+            equipment_kind=equipment_kind,
         ),
     }
 
@@ -125,7 +128,7 @@ def captured_property_values(
     if package.error:
         return []
     field_namespace = _field_namespace(session)
-    _source, nodes, _node_ids, aas_id = _package_live_source(
+    _source, nodes, _node_ids, aas_id, kind = _package_live_source(
         package, repository, field_namespace=field_namespace
     )
     if not nodes:
@@ -136,6 +139,7 @@ def captured_property_values(
         package.id,
         aas_id=aas_id,
         field_namespace=field_namespace,
+        equipment_kind=kind,
     )
     captured: list[dict[str, Any]] = []
     for item in payload.get("values") or []:
@@ -185,17 +189,40 @@ def engineering_live_response(
     package_id: str,
     aas_id: str = "",
     field_namespace: Optional[int] = None,
+    equipment_kind: str = "",
 ) -> dict[str, Any]:
     if not owns_live_subscription(session, package_id):
-        return empty_live_response(session, package_id, aas_id=aas_id)
-    mapped = apply_engineering(
+        return empty_live_response(session, package_id, aas_id=aas_id, equipment_kind=equipment_kind)
+    latest = session.latest_values()
+    all_mapped = apply_engineering(
         nodes,
-        session.latest_values(),
+        latest,
         package_id=package_id,
         field_namespace=field_namespace,
     )
-    mapped = [item for item in mapped if item.get("usable") or item.get("isGood")]
-    return {
+    mapped = [item for item in all_mapped if item.get("usable") or item.get("isGood")]
+    frame = frame_from_mapping(
+        mapped,
+        connected=session.live_online,
+        package_id=package_id,
+        aas_id=aas_id,
+        equipment_kind=equipment_kind,
+    )
+    cached_ids = {item.get("nodeId") for item in latest if item.get("nodeId")}
+    bad_cached = [
+        item
+        for item in all_mapped
+        if item.get("nodeId") in cached_ids and not (item.get("usable") or item.get("isGood"))
+    ]
+    message = None
+    if not mapped and bad_cached:
+        statuses = sorted({str(item.get("status") or "Bad") for item in bad_cached})
+        frame["error"] = ", ".join(statuses)
+        message = (
+            f"OPC-UA/MQTT 노드 {len(bad_cached)}개는 연계되어 있으나 유효한 값이 없습니다 "
+            f"({frame['error']}). 현장 수집기(Edge)에서 초기값이 올라오는지 확인하세요."
+        )
+    payload: dict[str, Any] = {
         "packageId": package_id,
         "source": "engineering",
         "subscribeMatch": True,
@@ -203,15 +230,13 @@ def engineering_live_response(
         "subscribePackageId": session.subscribe_package_id,
         "subscribePackageIds": session.subscribe_package_ids,
         "subscribedNodeIds": session.subscribed_node_ids,
-        "latestCount": len(session.latest_values()),
+        "latestCount": len(latest),
         "values": mapped,
-        "frame": frame_from_mapping(
-            mapped,
-            connected=session.live_online,
-            package_id=package_id,
-            aas_id=aas_id,
-        ),
+        "frame": frame,
     }
+    if message:
+        payload["message"] = message
+    return payload
 
 
 def _require_mapping(package: AasxPackage, repository: AasxRepository) -> AasOpcUaMapping:
@@ -228,9 +253,6 @@ def _require_mapping(package: AasxPackage, repository: AasxRepository) -> AasOpc
     return mapping
 
 
-_LIVE_SUBMODELS = {"RobotKinematicState", "RobotOperationalState"}
-
-
 def _field_namespace(session: OpcUaSession) -> Optional[int]:
     server_id = session.catalog_server_id
     if not server_id:
@@ -239,11 +261,16 @@ def _field_namespace(session: OpcUaSession) -> Optional[int]:
     return server.node_id_namespace if server else None
 
 
-def _engineering_live_nodes(nodes: list[dict[str, Any]], package_id: str) -> list[dict[str, Any]]:
+def _engineering_live_nodes(
+    nodes: list[dict[str, Any]],
+    package_id: str,
+    submodels: frozenset[str] = ROBOT_LIVE_SUBMODELS,
+) -> list[dict[str, Any]]:
+    """장비 종류별 라이브 서브모델에 속한 노드만 고른다. 기본값은 로봇 집합(TSDB 발행 목록도 이 기본값을 쓴다)."""
     selected: list[dict[str, Any]] = []
     for node in nodes:
         submodel, _path = split_engineering_path(str(node.get("aasPath") or ""), package_id)
-        if submodel in _LIVE_SUBMODELS:
+        if submodel in submodels:
             selected.append(node)
     return selected
 
@@ -278,11 +305,13 @@ def _package_live_source(
     package: AasxPackage,
     repository: AasxRepository,
     field_namespace: Optional[int] = None,
-) -> tuple[str, list[dict[str, Any]], list[str], str]:
+) -> tuple[str, list[dict[str, Any]], list[str], str, str]:
     aas_id = str(package.shells[0].id) if package.shells else ""
-    records = load_engineering_nodes(repository.artifact_dir(package.id), variables_only=True)
+    all_records = load_engineering_nodes(repository.artifact_dir(package.id), variables_only=False)
+    kind = classify_from_records(all_records, package.id)
+    records = [record for record in all_records if record.get("nodeClass") == "Variable"]
     nodes = [
-        *_engineering_live_nodes(records, package.id),
+        *_engineering_live_nodes(records, package.id, live_submodels_for(kind)),
         *_mapped_engineering_nodes(records, package.id),
     ]
     node_ids = list(
@@ -292,7 +321,7 @@ def _package_live_source(
             if node.get("nodeId")
         )
     )
-    return "engineering", nodes, node_ids, aas_id
+    return "engineering", nodes, node_ids, aas_id, kind
 
 
 def _http_error(exc: Exception) -> HTTPException:
@@ -421,6 +450,11 @@ async def connect_from_catalog(
         security_policy=security_policy or (server.security_policy if server else None),
         security_mode=security_mode or (server.security_mode if server else None),
         catalog_server_id=server.id if server else "",
+        reverse_connect=server.reverse_connect if server else None,
+        reverse_listen_host=server.reverse_listen_host if server else None,
+        reverse_listen_port=server.reverse_listen_port if server else None,
+        reverse_hello_timeout=server.reverse_hello_timeout if server else None,
+        reverse_server_uri=server.reverse_server_uri if server else None,
     )
     resolved_ids = [item.strip() for item in (server.aas_ids if server else ()) if item.strip()]
     if aas_id and aas_id.strip():
@@ -494,7 +528,7 @@ async def subscribe_engineering(
     node_ids: list[str] = []
     package_ids: list[str] = []
     for package in packages:
-        _source, _nodes, ids, _aas_id = _package_live_source(
+        _source, _nodes, ids, _aas_id, _kind = _package_live_source(
             package, repository, field_namespace=field_namespace
         )
         if not ids:
@@ -672,7 +706,7 @@ def _package_live_payload(
 ) -> dict[str, Any]:
     """구독 캐시만 읽는다. 요청 패키지가 구독 중이 아니면 값을 붙이지 않는다."""
     field_namespace = _field_namespace(session)
-    _source, nodes, _node_ids, aas_id = _package_live_source(
+    _source, nodes, _node_ids, aas_id, kind = _package_live_source(
         package, repository, field_namespace=field_namespace
     )
     return engineering_live_response(
@@ -681,6 +715,7 @@ def _package_live_payload(
         package.id,
         aas_id=aas_id,
         field_namespace=field_namespace,
+        equipment_kind=kind,
     )
 
 

@@ -354,6 +354,7 @@ class TreeBuilder:
             "id": cd.id,
             "idBase64": encode_id(cd.id),
             **TreeBuilder._referable(cd),
+            "administration": _administration(cd.administration),
             "isCaseOf": [_reference(r) for r in cd.is_case_of],
         }
         for eds in cd.embedded_data_specifications:

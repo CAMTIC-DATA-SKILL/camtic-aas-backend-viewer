@@ -13,6 +13,7 @@ from fastapi import APIRouter, HTTPException, Query, Request
 from pydantic import BaseModel
 
 from config import MqttConfig, settings
+from core.health import WorkerHealthTracker
 
 from .live_route import apply_live_route, route_fields
 from .mqtt_feed import DISABLED_MESSAGE, MqttFeed
@@ -80,6 +81,28 @@ def subscriber_view(
 def _feed(request: Request) -> MqttFeed | None:
     feed = getattr(request.app.state, "mqtt_feed", None)
     return feed if isinstance(feed, MqttFeed) else None
+
+
+def _health_tracker(request: Request) -> WorkerHealthTracker:
+    tracker = getattr(request.app.state, "worker_health", None)
+    if isinstance(tracker, WorkerHealthTracker):
+        return tracker
+    feed = _feed(request)
+    if feed is not None:
+        return feed.worker_health
+    return WorkerHealthTracker()
+
+
+@router.get("/workers")
+async def mqtt_workers(request: Request) -> dict[str, Any]:
+    """독립 실행 워커(publisher, tsdb-worker, mcap-recorder)의 MQTT 하트비트 스냅샷."""
+    tracker = _health_tracker(request)
+    feed = _feed(request)
+    return {
+        "mqttEnabled": settings.mqtt.enabled,
+        "mqttConnected": feed.session.mqtt_connected if feed is not None else False,
+        "workers": tracker.snapshot(),
+    }
 
 
 @router.get("/logs")

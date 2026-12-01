@@ -134,6 +134,8 @@ uvicorn, BaSyx SDK 로그도 같은 형식으로 콘솔과 로그 파일에 함�
 
 서버 목록은 `OPCUA_CATALOG_DIR/catalog.json` 에 두고, 현장 주소는 git에 올리지 않는 같은 폴더의 `catalog.local.json` 으로 덮어씁니다. 카탈로그에는 엔드포인트·보안 정책·(선택) `aasId`·`nodeIdNamespace` 만 적습니다.
 
+현장 IP가 유동이거나 NAT 뒤이면 **OPC-UA Reverse Connect** 를 씁니다. `.env` 의 `OPCUA_REVERSE_CONNECT=true` 와 `OPCUA_REVERSE_LISTEN_HOST` / `OPCUA_REVERSE_LISTEN_PORT` 로 본 서버가 listen 하고, 현장이 그 고정 주소로 TCP·ReverseHello 를 보냅니다. 카탈로그 `endpoint` 는 Hello 에 쓰는 논리 URL 로 두고, 서버별로 `reverseConnect` / `reverseListenPort` 로 덮을 수 있습니다. Reverse 모드에서는 asyncua dial-out 자동 재연결 대신 listen 대기로 복구합니다.
+
 PLC 태그처럼 NodeId 자체가 다를 때만 `MAPPINGS_DIR/{package_id}.json` 또는 패키지 `PACKAGE_CONFIG_DIR/mapping.json` 을 씁니다. 유틸리티의 **선택 패키지 AAS 매핑 읽기**는 매핑 파일이 있으면 그 테이블을, 없으면 `engineering.csv` 를 읽습니다.
 
 `MQTT_ENABLED=false`(기본)이면 서버 시작 시 카탈로그 기본 서버에 자동 접속하고, 해당 AAS 산출물 `engineering.csv` 의 화면용 Variable NodeId를 구독합니다. `MQTT_ENABLED=true` 이면 이 상시 구독은 하지 않고, 아래 MQTT 경로로 받은 값을 캐시에 넣습니다. 뷰어 **실시간 그래프**는 `GET /api/opcua/packages/{package_id}/live` 와 `/live/stream` 으로 이 캐시만 읽습니다. 웹 뷰어는 현장 OPC-UA 구독을 걸거나 해제하지 않습니다.
@@ -170,6 +172,42 @@ python -m publisher
 `statusCode` 는 TimescaleDB 품질 기록용입니다. 카탈로그 `nodeIdNamespace` 가 `ns=1` 과 다르면 구독·메시지의 NodeId 만 그 번호로 바꿉니다.
 
 발행이 토픽에 도착하는 것을 확인한 뒤 `.env` 에서 `MQTT_ENABLED=true` 로 화면 서비스만 재시작합니다. 그 전에도 화면은 기존 OPC-UA 구독으로 동작합니다. `MQTT_ENABLED=true` 이면 `OPCUA_AUTO_CONNECT` 와 관계없이 시작 시 상시 구독을 하지 않고, live 캐시와 `MFG_RECORD_OPCUA` 기록은 MQTT 수신으로 갱신됩니다. 패키지를 추가하면 `sudo systemctl restart camtic-aas-publisher` 로 발행만 재시작합니다. 현장 쓰기는 MQTT로 만들지 않고, 유틸리티의 요청 시 OPC-UA 연결만 사용합니다.
+
+### 네트워크 (OPC-UA 통신 측정 · MQTT 발행 측정)
+
+메뉴 **네트워크** 아래 두 페이지가 엣지에서 viewer까지의 경로를 두 구간으로 나눠 잽니다. publisher 와 AAS 서버는 서로 다른 프로세스라서 둘 사이의 연결은 브로커 토픽뿐입니다.
+
+```
+엣지 OPC-UA ──(OPC-UA 통신 측정)──▶ publisher 콜백 → 대기열 ──(MQTT 발행 측정)──▶ 브로커 ──▶ viewer
+```
+
+| 페이지 | 주소 | API | publisher 가 올리는 토픽 |
+|---|---|---|---|
+| OPC-UA 통신 측정 | `#network/opcua` | `GET /api/network/tree?scope=opcua`, `GET /api/network/opcua-cadence` | `<prefix>/_sys/monitor/opcua-cadence` |
+| MQTT 발행 측정 | `#network/mqtt` | `GET /api/network/mqtt-publish` | `<prefix>/_sys/monitor/mqtt-publish`, 프로브 `<prefix>/_sys/probe/publisher` |
+
+모든 토픽은 `_sys` 하위라 TSDB·MCAP·MQTT 로그는 읽지 않습니다. AAS 서버는 실시간 경로(OPC-UA 직접/MQTT)와 상관없이 `_sys/monitor/+`, `_sys/probe/+`, `_sys/health/+` 만 구독합니다(`app/network_monitor.py`). 옛 주소 `#utility/network` 는 `#network/opcua` 로 이동합니다.
+
+**OPC-UA 통신 측정** (`publisher/cadence.py`) — 구독 콜백에서 알림을 값 중복 제거와 MQTT 발행 **앞에서** 셉니다.
+- 도착률(스캔 간격 수 ÷ 기대 틱 수), 스캔 간격 분포(1틱·2틱…·격자 밖), 수집기 틱 주기와 위상 드리프트
+- 지연(수신 − SourceTimestamp)과 지터, 엣지 서버 구간(ServerTimestamp − SourceTimestamp), 수신 구간(수신 − ServerTimestamp)
+- publisher 단계별 개수: OPC-UA 알림 → 값 중복 제외 → 발행 대기열 → 덮어써서 버림 → MQTT 발행
+
+**MQTT 발행 측정** (`publisher/publish_stats.py`) — 콜백 뒤 구간입니다.
+- **장비별 발행 주기**: 브로커에 실제로 올라간 메시지의 SourceTimestamp 간격으로, 장비 와일드카드(`<prefix>/<패키지>/<장비>/#`)마다 샘플링 주기·SSOT 대비 드리프트·발행 스캔 속도·간격 분포(1~5틱 이상/격자 밖)·토픽별 갱신 간격·매 틱 변하는 토픽 수·발행이 많은 토픽을 보여 줍니다. 어느 호스트의 시계와도 무관합니다. 값이 안 바뀐 틱은 발행되지 않으므로 간격이 벌어진 것은 무변화인지 유실인지 구분되지 않아 판정하지 않고(격자 밖 간격 5% 주의·25% 이상), 틱 유실은 OPC-UA 통신 측정의 도착률로 봅니다.
+- 대기열 대기: 발행 대기열에 오른 뒤 `publish()` 를 부르기까지
+- 브로커 PUBACK: `publish()` 를 부른 뒤 QoS 1 PUBACK 을 받기까지. 대기 + PUBACK = 발행 합계
+- SourceTimestamp → 브로커 수신: 엣지 시계가 섞이는 값
+- 발행 배치(한 번에 비운 토픽 수·소요 시간)와 대기열 덮어쓰기 비율(참고 수치이며 상태 판정에는 쓰지 않음)
+- 브로커 왕복: publisher 가 1초마다 보내는 프로브(`retain` 없음)가 자기 구독으로 돌아오는 시간. 단조 시계로 재므로 시계와 무관
+- 발행 → viewer: 같은 프로브를 viewer 가 받는 데 걸린 시간. publisher 와 viewer 호스트의 시계가 같아야 의미가 있음(같은 호스트면 유효)
+
+**읽는 법과 주의**
+- 구독 직후 첫 알림은 현재 값이라 오래된 SourceTimestamp 를 가질 수 있어 모든 지연 통계에서 뺍니다. 연결이 끊긴 뒤 복구 첫 알림도 같습니다.
+- 지연 중 SourceTimestamp 가 들어가는 값(OPC-UA 지연, SourceTimestamp → 브로커 수신)은 엣지·수집기 시계와 publisher 호스트 시계가 동기돼 있어야 의미가 있습니다.
+- 판정 기준은 잠정값입니다. 도착률 95% 이상 정상·80% 이상 주의, MQTT 합계 p99 50 ms 이상 주의·100 ms 이상 이상, 장비 발행 간격의 격자 밖 비율 5% 이상 주의·25% 이상 이상(`app/network_monitor.py` 의 `ARRIVAL_*`, `MQTT_*`, `DEVICE_OFF_GRID_*`).
+- 계측을 켜려면 publisher 와 화면 서비스를 둘 다 재시작합니다. publisher 를 재시작하기 전에는 두 페이지에 "계측 토픽을 아직 받지 못했습니다" 가 보입니다.
+- 설정은 `.env.example` 의 `NETWORK_MONITOR_*` (수집 주기 SSOT, 통계 구간, 계측 발행 간격, 프로브 간격, 오래됨 판정).
 
 ### 실시간 그래프
 
