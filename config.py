@@ -116,6 +116,8 @@ class OpcUaConfig:
     reverse_listen_port: int = 4841
     reverse_hello_timeout: float = 120.0
     reverse_server_uri: Optional[str] = None
+    # 구독 때 엣지에 없던 노드를 다시 구독해 보는 간격의 상한(초). 15초에서 시작해 두 배씩 늘린다.
+    missing_retry_max_s: float = 60.0
 
     @property
     def use_security(self) -> bool:
@@ -585,6 +587,7 @@ def load_settings() -> Settings:
         reverse_listen_port=_int("OPCUA_REVERSE_LISTEN_PORT", 4841),
         reverse_hello_timeout=_float("OPCUA_REVERSE_HELLO_TIMEOUT", 120.0),
         reverse_server_uri=_optional_str("OPCUA_REVERSE_SERVER_URI"),
+        missing_retry_max_s=max(1.0, _float("OPCUA_MISSING_RETRY_MAX_S", 60.0)),
     )
     if opcua.use_security and not (opcua.client_cert and opcua.client_key):
         raise RuntimeError(

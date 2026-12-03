@@ -20,9 +20,11 @@ from .publish_stats import MqttPublishMonitor
 logger = LogSetup.get_logger(__name__)
 
 _SUBSCRIBE_CHUNK = 200
+# 구독 한 개에 담는 항목 수의 상한. 넘으면 구독을 하나 더 연다 (서버의 항목 수 한도를 피하려는 안전장치).
+_MAX_ITEMS_PER_SUBSCRIPTION = 2000
 _CATALOG_WAIT_S = 10.0
 _PLAN_WAIT_S = 30.0
-_MISSING_RETRY_S = 15.0
+_MISSING_RETRY_MIN_S = 15.0
 
 
 def publisher_opcua_config() -> tuple[CatalogServer, OpcUaConfig]:
@@ -170,12 +172,12 @@ async def _serve_opcua(
                 loop.call_soon_threadsafe(monitor.session_lost)
 
         client.set_connection_lost_hook(on_connection_lost)
+        # asyncua 는 세션당 Publish 요청을 하나씩만 보내므로 구독이 많으면 알림이 뭉쳐서 늦게 온다.
+        # 요청 크기만 200개 단위로 나누고, 항목은 한 구독에 모은다.
+        pool = SubscriptionPool(client, on_change)
         missing: list[str] = []
         for start in range(0, len(node_ids), _SUBSCRIBE_CHUNK):
-            _subscription, failed = await client.subscribe(
-                node_ids[start : start + _SUBSCRIBE_CHUNK], on_change
-            )
-            missing.extend(failed)
+            missing.extend(await pool.add(node_ids[start : start + _SUBSCRIBE_CHUNK]))
         if monitor is not None:
             monitor.session_open(
                 server_id=server.id,
@@ -191,7 +193,7 @@ async def _serve_opcua(
             len(missing),
         )
         retry = asyncio.create_task(
-            _retry_missing(client, on_change, missing, stop, monitor),
+            _retry_missing(client, pool, missing, stop, monitor, cfg.missing_retry_max_s),
             name="opcua-missing-retry",
         )
         try:
@@ -205,32 +207,64 @@ async def _serve_opcua(
         await client.disconnect()
 
 
+class SubscriptionPool:
+    """세션의 구독을 한 개로 모은다. 항목이 ``max_items`` 를 넘으면 그때만 하나 더 연다."""
+
+    def __init__(
+        self, client: OpcUaClient, on_change, max_items: int = _MAX_ITEMS_PER_SUBSCRIPTION
+    ) -> None:
+        self._client = client
+        self._on_change = on_change
+        self._max_items = max_items
+        self._current = None
+        self._count = 0
+        self.opened = 0
+
+    async def add(self, node_ids: list[str], *, quiet: bool = False) -> list[str]:
+        """노드를 구독에 더하고 실패한 노드 ID 를 돌려준다. 새 구독은 필요할 때만 연다."""
+        if self._current is None or self._count >= self._max_items:
+            self._current = await self._client.open_subscription(self._on_change)
+            self._count = 0
+            self.opened += 1
+        _subscription, failed = await self._client.subscribe(
+            node_ids, self._on_change, quiet=quiet, into=self._current
+        )
+        self._count += len(node_ids) - len(failed)
+        return failed
+
+
+def next_missing_retry_delay(current: float, gained: int, max_s: float) -> float:
+    """못 찾은 노드를 다시 구독해 보는 간격. 새로 구독되면 처음 간격으로, 아니면 두 배씩 상한까지."""
+    start = min(_MISSING_RETRY_MIN_S, max_s)
+    if gained:
+        return start
+    return min(max(current, start) * 2, max_s)
+
+
 async def _retry_missing(
     client: OpcUaClient,
-    on_change,
+    pool: SubscriptionPool,
     missing: list[str],
     stop: asyncio.Event,
     monitor: OpcUaCadenceMonitor | None = None,
+    max_delay_s: float = 60.0,
 ) -> None:
-    """구독 시점에 없던 노드가 나중에 생기면 다시 구독한다."""
+    """구독 시점에 없던 노드가 나중에 생기면 다시 구독한다. 기존 구독에 항목만 더하므로 구독이 늘지 않는다."""
     pending = list(dict.fromkeys(missing))
+    delay = min(_MISSING_RETRY_MIN_S, max_delay_s)
     while pending and not stop.is_set():
-        await _sleep(stop, _MISSING_RETRY_S)
+        await _sleep(stop, delay)
         if stop.is_set() or not client.is_transport_connected:
             continue
         still: list[str] = []
         for start in range(0, len(pending), _SUBSCRIBE_CHUNK):
-            _subscription, failed = await client.subscribe(
-                pending[start : start + _SUBSCRIBE_CHUNK],
-                on_change,
-                quiet=True,
-            )
-            still.extend(failed)
+            still.extend(await pool.add(pending[start : start + _SUBSCRIBE_CHUNK], quiet=True))
         gained = len(pending) - len(still)
         if gained and monitor is not None:
             monitor.update_missing(len(still))
         if gained:
             logger.info("나중에 생긴 노드 구독: %d개, 아직 없음 %d개", gained, len(still))
+        delay = next_missing_retry_delay(delay, gained, max_delay_s)
         pending = still
 
 

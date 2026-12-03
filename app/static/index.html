@@ -3,8 +3,10 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light">
+  <meta name="theme-color" content="#1b2b45">
   <title>CAMTIC AAS Data Platform</title>
-  <link rel="stylesheet" href="style.css?v=22">
+  <link rel="stylesheet" href="style.css?v=24">
 </head>
 <body class="platform">
   <header class="topbar">
@@ -12,8 +14,11 @@
       <h1>CAMTIC AAS Data Platform</h1>
       <span class="brand-sub">AASX 패키지 조회 · 업로드 · OPC-UA 산출물</span>
     </div>
-    <div class="topbar-actions" id="home-actions">
-      <button id="reload-btn" type="button">목록 새로고침</button>
+    <div class="topbar-right">
+      <div class="topbar-actions" id="home-actions">
+        <button id="reload-btn" type="button">목록 새로고침</button>
+      </div>
+      <a class="testbed-link" id="testbed-dashboard-link" href="https://218.158.231.110:8444" rel="noopener">테스트베드 대시보드</a>
     </div>
   </header>
 
@@ -254,6 +259,22 @@
     </form>
   </dialog>
 
+  <script>
+    // 이동 직전에 화면을 어두운 배경으로 덮어, 페이지 전환 중 흰 화면이 번쩍이는 것을 줄입니다.
+    (function () {
+      var link = document.getElementById("testbed-dashboard-link");
+      if (!link) return;
+      link.addEventListener("click", function (e) {
+        if (e.ctrlKey || e.metaKey || e.shiftKey || e.button !== 0) return;
+        e.preventDefault();
+        var veil = document.createElement("div");
+        veil.className = "nav-veil";
+        document.body.appendChild(veil);
+        requestAnimationFrame(function () { veil.classList.add("on"); });
+        setTimeout(function () { window.location.href = link.href; }, 180);
+      });
+    })();
+  </script>
   <script src="documentation.js?v=4"></script>
   <script src="network.js?v=3"></script>
   <script src="platform.js?v=19"></script>

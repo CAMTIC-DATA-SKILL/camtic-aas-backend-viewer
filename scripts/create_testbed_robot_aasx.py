@@ -113,6 +113,35 @@ def _rename_orientation(kinematic, rename: dict) -> None:
     _set_desc(orientation, rename["collection_ko"], rename["collection_en"])
 
 
+SUCTION_STATUS_SEMANTIC_ID = "urn:physical-ai:industrial-robot:concept:SuctionStatus"
+
+
+def add_suction_status(operational: model.Submodel) -> bool:
+    """RobotOperationalState 아래에 SuctionStatus Property 를 붙인다. 이미 있으면 건드리지 않는다."""
+    if _find_optional(operational, "SuctionStatus") is not None:
+        return False
+    operational.submodel_element.add(
+        model.Property(
+            "SuctionStatus",
+            model.datatypes.Boolean,
+            value=None,
+            display_name=_ml_name("흡착 상태", "Suction Status"),
+            description=_ml_text(
+                "석션(진공 그리퍼) 흡착 상태. true 는 흡착 중, false 는 해제. 원천 신호는 미확정.",
+                "Suction (vacuum gripper) state. true = suction on, false = released. Source signal not yet bound.",
+            ),
+            semantic_id=model.ExternalReference(
+                (
+                    model.Key(
+                        model.KeyTypes.GLOBAL_REFERENCE, SUCTION_STATUS_SEMANTIC_ID
+                    ),
+                )
+            ),
+        )
+    )
+    return True
+
+
 def _drop_submodel(store, shell, submodel: model.Submodel) -> None:
     for ref in list(shell.submodel):
         if any(key.value == submodel.id for key in ref.key):
@@ -252,6 +281,8 @@ def _apply(store: model.DictIdentifiableStore, spec: dict) -> aasx.DictSupplemen
     _find(documentation, "PreValidationReport").value = report_path
     _find(documentation, "DigitalTwinCadModel").value = None
     _find(documentation, "DigitalTwinUsdModel").value = None
+    if spec.get("suction_status"):
+        add_suction_status(by_short["RobotOperationalState"])
     for name in spec.get("drop_submodels", []):
         _drop_submodel(store, shell, by_short[name])
     return files
@@ -481,6 +512,7 @@ def _specs() -> list[dict]:
             },
             "endpoint": "192.168.1.100:502",
             "plc_role": "Robot01_Doosan",
+            "suction_status": True,
             "mappings": doosan_maps,
             "joint_notes": [],
             "open_items": "- 속도·전류·온도·토크·TCP 레지스터는 m1509_memory_map.json 기준이다. 270번 관절위치만 두산 슬레이브 표와 맞춰 두었다.\n- TCP 속도는 축별 레지스터이고 AAS 속성은 스칼라 하나다.\n- 수집 주기는 미확인.",

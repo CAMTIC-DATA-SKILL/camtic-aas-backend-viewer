@@ -312,6 +312,28 @@ class OpcUaClient:
             max_depth=max_depth,
         )
 
+    async def open_subscription(
+        self, callback: DataChangeCallback, period_ms: int | None = None
+    ) -> Subscription:
+        """항목이 없는 구독을 열어 둔다. ``subscribe(into=...)`` 로 항목을 더하고, 닫을 때는 ``unsubscribe_all`` 이 지운다.
+
+        asyncua 는 세션당 Publish 요청을 하나씩만 보낸다. 구독이 여러 개면 서버가 구독마다 차례로 응답해서,
+        RTT 가 길수록 알림이 뭉치고 늦어진다. 한 세션의 구독은 되도록 한 개로 모은다.
+        """
+        period = period_ms if period_ms is not None else self._cfg.subscription_period_ms
+        subscription = await self.client.create_subscription(period, SubscriptionHandler(callback))
+        self._subscriptions.append(subscription)
+        params = subscription.parameters
+        logger.info(
+            "구독 열림: id=%s publishing 요청 %dms → 서버 승인 %sms (keepalive %s, lifetime %s)",
+            subscription.subscription_id,
+            period,
+            getattr(params, "RequestedPublishingInterval", None),
+            getattr(params, "RequestedMaxKeepAliveCount", None),
+            getattr(params, "RequestedLifetimeCount", None),
+        )
+        return subscription
+
     async def subscribe(
         self,
         node_ids: Iterable[str],
@@ -320,7 +342,13 @@ class OpcUaClient:
         sampling_interval_ms: int | None = None,
         *,
         quiet: bool = False,
+        into: Subscription | None = None,
     ) -> tuple[Subscription, list[str]]:
+        """노드를 구독한다. ``into`` 가 있으면 그 구독에 항목만 더하고 새 구독을 만들지 않는다.
+
+        ``into`` 가 없을 때 새로 만든 구독에 성공한 노드가 하나도 없으면 그 구독은 바로 지우고 등록하지 않는다.
+        반환값은 (구독, 실패한 노드 ID). 구독을 지운 경우에도 구독 객체는 돌려주지만 서버에는 없다.
+        """
         ids = list(node_ids)
         if not ids:
             raise ValueError("구독할 노드 ID 가 없습니다.")
@@ -330,18 +358,26 @@ class OpcUaClient:
             sampling_interval_ms if sampling_interval_ms is not None else self._cfg.sampling_interval_ms
         )
 
-        subscription = await self.client.create_subscription(period, SubscriptionHandler(callback))
+        created = into is None
+        subscription = into if into is not None else await self.client.create_subscription(
+            period, SubscriptionHandler(callback)
+        )
         # 현장 서버는 값이 그대로여도 SourceTimestamp 를 갱신한다. 기본 필터(StatusValue)는
         # 그 알림을 버리므로 Position·Orientation 이 빠지고, 0 과 -0 이 오가는 Speed 만 남는다.
         data_filter = ua.DataChangeFilter()
         data_filter.Trigger = ua.DataChangeTrigger.StatusValueTimestamp
         data_filter.DeadbandType = ua.DeadbandType.None_
         data_filter.DeadbandValue = 0.0
-        results = await subscription._subscribe(
-            [self.get_node(n) for n in ids],
-            mfilter=data_filter,
-            sampling_interval=sampling,
-        )
+        try:
+            results = await subscription._subscribe(
+                [self.get_node(n) for n in ids],
+                mfilter=data_filter,
+                sampling_interval=sampling,
+            )
+        except BaseException:
+            if created:
+                await self._delete_quietly(subscription)
+            raise
 
         failed_ids: list[str] = []
         for node_id, result in zip(ids, results):
@@ -352,15 +388,27 @@ class OpcUaClient:
                 log = logger.warning if result.name == "BadNodeIdUnknown" else logger.error
                 log("노드 구독 실패: %s (%s)", node_id, result.name)
 
-        self._subscriptions.append(subscription)
+        subscribed = len(ids) - len(failed_ids)
+        if created:
+            if subscribed == 0:
+                await self._delete_quietly(subscription)
+            else:
+                self._subscriptions.append(subscription)
         logger.info(
-            "구독 생성: %d/%d개 노드 (period=%dms, sampling=%dms)",
-            len(ids) - len(failed_ids),
+            "%s: %d/%d개 노드 (period=%dms, sampling=%dms)",
+            "구독 항목 추가" if not created else ("구독 생성" if subscribed else "구독 생성 취소(성공 0개)"),
+            subscribed,
             len(ids),
             period,
             sampling,
         )
         return subscription, failed_ids
+
+    async def _delete_quietly(self, subscription: Subscription) -> None:
+        try:
+            await subscription.delete()
+        except Exception:
+            logger.warning("구독 삭제 실패 (id=%s)", subscription.subscription_id, exc_info=True)
 
     async def unsubscribe_all(self) -> None:
         while self._subscriptions:

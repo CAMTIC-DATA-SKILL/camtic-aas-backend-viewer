@@ -46,6 +46,32 @@ button:disabled:hover { background: #fff; }
   color: #fff;
 }
 .topbar h1 { font-size: 18px; margin: 0; }
+/* 우상단: [목록 새로고침(홈 화면에서만)] [테스트베드 대시보드(항상)] */
+.topbar-right { display: flex; align-items: center; gap: 12px; }
+.testbed-link {
+  display: inline-block;
+  padding: 7px 14px;
+  border: 1px solid #3d5a8a;
+  border-radius: 4px;
+  background: #24385a;
+  color: #e6efff;
+  font-size: 13px;
+  font-weight: 600;
+  text-decoration: none;
+  white-space: nowrap;
+}
+.testbed-link:hover { background: #2f4a77; border-color: #5b7fb8; }
+/* 페이지 전환 시 흰 화면 대신 상단바와 같은 어두운 배경을 유지 */
+html { background: #1b2b45; }
+.nav-veil {
+  position: fixed;
+  inset: 0;
+  z-index: 9999;
+  background: #1b2b45;
+  opacity: 0;
+  transition: opacity 0.15s ease;
+}
+.nav-veil.on { opacity: 1; }
 .brand { display: flex; flex-direction: column; gap: 2px; }
 .brand .back-link {
   color: #bcd4ff;
