@@ -1,0 +1,63 @@
+# 화면(viewer), TimescaleDB 적재(tsdb-worker), MCAP 기록(mcap-recorder).
+# OPC-UA → MQTT 발행은 camtic-opcua-mqtt-bridge 가 따로 띄운다.
+# network_mode: host 라 .env 의 MQTT_HOST=127.0.0.1, MFG_DB_HOST=127.0.0.1 이 호스트 브로커·DB 를 가리킨다.
+# 같은 client id 로 systemd 서비스와 동시에 켜지 않는다.
+
+x-app: &app
+  build: .
+  image: camtic-aas-backend-viewer
+  restart: unless-stopped
+  network_mode: host
+  env_file:
+    - .env
+  environment:
+    # 세 프로세스가 같은 app.log 를 쓰지 않게 하고, docker logs 로 본다.
+    LOG_DIR: ""
+    # .env 의 ../mcap 은 컨테이너의 /app 기준이라 /mcap 으로 고정한다.
+    MCAP_ARCHIVE_DIR: /mcap
+    SERVER_RELOAD: "false"
+    MFG_IN_APP_WORKER: "false"
+  logging:
+    driver: json-file
+    options:
+      max-size: "20m"
+      max-file: "5"
+
+services:
+  viewer:
+    <<: *app
+    container_name: camtic-aas-backend-viewer
+    command: ["python", "-m", "app"]
+    volumes:
+      - ./data:/app/data
+      - ../mcap:/mcap
+    healthcheck:
+      test:
+        [
+          "CMD",
+          "python",
+          "-c",
+          "import os, urllib.request; port=os.environ.get('SERVER_PORT','8100'); urllib.request.urlopen(f'http://127.0.0.1:{port}/api/health', timeout=2)",
+        ]
+      interval: 15s
+      timeout: 3s
+      start_period: 40s
+      retries: 3
+
+  tsdb-worker:
+    <<: *app
+    container_name: camtic-tsdb-worker
+    command: ["python", "-m", "workers.tsdb"]
+    volumes:
+      - ./data:/app/data
+    stop_signal: SIGINT
+    stop_grace_period: 25s
+
+  mcap-recorder:
+    <<: *app
+    container_name: camtic-mcap-recorder
+    command: ["python", "-m", "workers.mcap"]
+    volumes:
+      - ../mcap:/mcap
+    stop_signal: SIGINT
+    stop_grace_period: 30s

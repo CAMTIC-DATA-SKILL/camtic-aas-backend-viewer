@@ -25,6 +25,7 @@ from .opc_ua import OpcUaSession
 from .opcua_api import captured_property_values, get_opcua
 from .opcua_export import ARTIFACT_NAMES, generate_opcua_artifacts, list_artifacts
 from .repository import AasxPackage, AasxRepository, write_aasx_bytes
+from .publish_plan import current_publish_plan
 from .property_edit import (
     PropertyEditError,
     read_revisions,
@@ -269,6 +270,15 @@ def _summary(package: AasxPackage, repository: AasxRepository) -> dict[str, Any]
 @router.get("/health")
 def health() -> dict[str, str]:
     return {"status": "ok"}
+
+
+@router.get("/bridge/publish-plan")
+def get_bridge_publish_plan() -> dict[str, Any]:
+    """브리지(camtic-opcua-mqtt-bridge)가 받아 가는 발행 계획. 호출 시점의 카탈로그·산출물로 계산한다."""
+    try:
+        return current_publish_plan()
+    except LookupError as e:
+        raise HTTPException(status_code=503, detail=str(e)) from e
 
 
 @router.get("/packages")

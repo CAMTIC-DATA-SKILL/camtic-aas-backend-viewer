@@ -1,7 +1,7 @@
 [Unit]
 Description=CAMTIC MQTT to MCAP Archive Recorder
 Documentation=file://@ROOT@/docs/MCAP.md
-After=network.target mosquitto.service camtic-aas-publisher.service
+After=network.target mosquitto.service
 PartOf=camtic-pipeline.target
 
 [Service]

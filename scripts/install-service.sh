@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
-# 수집·기록 파이프라인(camtic-pipeline.target: publisher, tsdb-worker, mcap-recorder)과
+# 기록 파이프라인(camtic-pipeline.target: tsdb-worker, mcap-recorder)과
 # 웹 서버(camtic-aas-backend-viewer.service)를 분리해 등록하고 camtic-aas.target 으로 통합 기동합니다.
+# OPC-UA → MQTT 발행은 camtic-opcua-mqtt-bridge 가 맡는다. 이 저장소는 발행 프로세스를 띄우지 않는다.
 # 웹 배포 시에는 camtic-aas-backend-viewer.service 만 재시작하여 수집·MCAP 기록 중단을 막습니다.
 set -euo pipefail
 
@@ -12,7 +13,7 @@ RUN_USER="${SUDO_USER:-$USER}"
 RUN_GROUP="$(id -gn "$RUN_USER")"
 
 VIEWER_UNIT="camtic-aas-backend-viewer.service"
-PUBLISHER_UNIT="camtic-aas-publisher.service"
+LEGACY_PUBLISHER_UNIT="camtic-aas-publisher.service"
 TSDB_UNIT="camtic-tsdb-worker.service"
 MCAP_UNIT="camtic-mcap-recorder.service"
 PIPELINE_TARGET="camtic-pipeline.target"
@@ -20,7 +21,6 @@ TARGET_UNIT="camtic-aas.target"
 
 ALL_UNITS=(
   "$VIEWER_UNIT"
-  "$PUBLISHER_UNIT"
   "$TSDB_UNIT"
   "$MCAP_UNIT"
   "$PIPELINE_TARGET"
@@ -58,6 +58,11 @@ install_unit() {
 for unit in "${ALL_UNITS[@]}"; do
   install_unit "$ROOT/deploy/${unit}.in" "$unit"
 done
+
+if [[ -f "$UNIT_DIR/$LEGACY_PUBLISHER_UNIT" ]]; then
+  sudo systemctl disable --now "$LEGACY_PUBLISHER_UNIT" 2>/dev/null || true
+  sudo rm -f "$UNIT_DIR/$LEGACY_PUBLISHER_UNIT"
+fi
 
 sudo systemctl daemon-reload
 for unit in "${ALL_UNITS[@]}"; do

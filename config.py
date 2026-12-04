@@ -116,8 +116,6 @@ class OpcUaConfig:
     reverse_listen_port: int = 4841
     reverse_hello_timeout: float = 120.0
     reverse_server_uri: Optional[str] = None
-    # 구독 때 엣지에 없던 노드를 다시 구독해 보는 간격의 상한(초). 15초에서 시작해 두 배씩 늘린다.
-    missing_retry_max_s: float = 60.0
 
     @property
     def use_security(self) -> bool:
@@ -339,7 +337,7 @@ class MqttConfig:
     """실시간 값 브로커.
 
     ``enabled`` 이면 AAS 서버가 구독하고, 시작 시 OPC-UA 상시 구독은 하지 않는다.
-    발행 프로세스(``python -m publisher``)는 같은 주소로 값을 올린다.
+    OPC-UA 구독과 MQTT 발행은 ``camtic-opcua-mqtt-bridge`` 가 맡는다.
     """
 
     enabled: bool = False
@@ -349,7 +347,6 @@ class MqttConfig:
     password: Optional[str] = field(default=None, repr=False)
     topic_prefix: str = "aas"
     client_id: str = "camtic-aas-subscriber"
-    publisher_client_id: str = "camtic-aas-publisher"
     keepalive: int = 60
 
 
@@ -374,7 +371,7 @@ def set_mqtt_enabled(
 ) -> MqttConfig:
     """웹 서버의 MQTT 실시간 경로를 웹 전용 상태 파일과 현재 프로세스 설정에 반영한다.
 
-    공용 ``.env`` 를 직접 덮어쓰면 다른 데몬(publisher, tsdb-worker, mcap-recorder)에 영향을 주므로,
+    공용 ``.env`` 를 직접 덮어쓰면 다른 데몬(tsdb-worker, mcap-recorder)에 영향을 주므로,
     ``env_path`` 를 명시하지 않으면 ``data/config/ui_live_route.json`` 에만 저장한다.
     """
     if env_path is not None:
@@ -400,9 +397,8 @@ def load_mqtt_config() -> MqttConfig:
     if keepalive < 1:
         raise RuntimeError(f"MQTT_KEEPALIVE 는 1 이상이어야 합니다: {keepalive}")
     client_id = _str("MQTT_CLIENT_ID", "camtic-aas-subscriber")
-    publisher_client_id = _str("MQTT_PUBLISHER_CLIENT_ID", "camtic-aas-publisher")
-    if not client_id or not publisher_client_id:
-        raise RuntimeError("MQTT_CLIENT_ID 와 MQTT_PUBLISHER_CLIENT_ID 는 비울 수 없습니다.")
+    if not client_id:
+        raise RuntimeError("MQTT_CLIENT_ID 는 비울 수 없습니다.")
     return MqttConfig(
         enabled=_bool("MQTT_ENABLED", False),
         host=_str("MQTT_HOST", "127.0.0.1"),
@@ -411,7 +407,6 @@ def load_mqtt_config() -> MqttConfig:
         password=_optional_str("MQTT_PASSWORD"),
         topic_prefix=prefix,
         client_id=client_id,
-        publisher_client_id=publisher_client_id,
         keepalive=keepalive,
     )
 
@@ -463,14 +458,11 @@ def load_tsdb_worker_config() -> TsdbWorkerConfig:
 
 @dataclass(frozen=True)
 class NetworkMonitorConfig:
-    """OPC-UA 수신 주기 모니터(publisher 계측 → MQTT ``_sys/monitor`` → viewer API) 설정."""
+    """브리지가 올린 ``_sys/monitor`` 계측을 viewer API 로 풀 때 쓰는 판정 설정."""
 
     # 수집 주기 SSOT. 도착 간격이 이 값의 몇 배인지로 틱 결손을 센다.
     nominal_interval_ms: int = 100
     window_s: float = 60.0
-    publish_interval_s: float = 5.0
-    # publisher 가 브로커 왕복(프로브)을 재는 간격
-    probe_interval_s: float = 1.0
     # viewer 가 마지막 수신 후 이 시간이 지나면 계측값을 오래된 것으로 표시한다.
     stale_after_s: float = 15.0
 
@@ -479,8 +471,6 @@ def load_network_monitor_config() -> NetworkMonitorConfig:
     return NetworkMonitorConfig(
         nominal_interval_ms=max(1, _int("NETWORK_MONITOR_NOMINAL_MS", 100)),
         window_s=max(5.0, _float("NETWORK_MONITOR_WINDOW_S", 60.0)),
-        publish_interval_s=max(1.0, _float("NETWORK_MONITOR_PUBLISH_S", 5.0)),
-        probe_interval_s=max(0.2, _float("NETWORK_MONITOR_PROBE_S", 1.0)),
         stale_after_s=max(2.0, _float("NETWORK_MONITOR_STALE_S", 15.0)),
     )
 
@@ -587,7 +577,6 @@ def load_settings() -> Settings:
         reverse_listen_port=_int("OPCUA_REVERSE_LISTEN_PORT", 4841),
         reverse_hello_timeout=_float("OPCUA_REVERSE_HELLO_TIMEOUT", 120.0),
         reverse_server_uri=_optional_str("OPCUA_REVERSE_SERVER_URI"),
-        missing_retry_max_s=max(1.0, _float("OPCUA_MISSING_RETRY_MAX_S", 60.0)),
     )
     if opcua.use_security and not (opcua.client_cert and opcua.client_key):
         raise RuntimeError(

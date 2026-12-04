@@ -31,9 +31,28 @@ python -m app
 - 뷰어: http://127.0.0.1:8000/viewer.html?package={package_id}
 - API 문서(Swagger): http://127.0.0.1:8000/docs
 
+## Docker Compose
+
+화면(`python -m app`), TSDB 적재(`python -m workers.tsdb`), MCAP 기록(`python -m workers.mcap`)을 한 이미지로 띄웁니다. 발행은 `camtic-opcua-mqtt-bridge` 를 따로 올립니다. `network_mode: host` 라 `.env` 의 `127.0.0.1` MQTT·DB 주소가 호스트 서비스를 가리킵니다. 컨테이너 사용자는 uid 1000 입니다. `data/` 와 `../mcap` 은 그 사용자가 쓸 수 있어야 합니다.
+
+```bash
+mkdir -p ../mcap
+docker compose up -d --build
+```
+
+| 작업 | 명령 |
+| --- | --- |
+| 기동 | `docker compose up -d --build` |
+| 중지 | `docker compose down` |
+| 화면만 재시작 | `docker compose restart viewer` |
+| 로그 | `docker compose logs -f viewer` |
+| 주소 | http://127.0.0.1:8100/ (`.env` 의 `SERVER_PORT`) |
+
+systemd 유닛과 동시에 켜면 MQTT client id 가 겹칩니다. 로그는 컨테이너 표준 출력으로 모으고, `.env` 의 `LOG_DIR` 은 compose 가 비웁니다.
+
 ## Linux 서비스 (재부팅 자동 기동)
 
-화면(`python -m app`)과 발행(`python -m publisher`)은 서비스 둘로 등록하고, `camtic-aas.target` 이 둘을 같이 켭니다. 프로세스는 설치한 사용자 권한으로 실행됩니다. 타깃을 멈추거나 재시작하면 둘 다 따라갑니다. 화면 서비스만 재시작하면 발행의 OPC-UA 구독은 유지되고, 발행만 재시작하면 화면은 브로커에 남은 마지막 값을 계속 보여 줍니다.
+화면(`python -m app`)과 기록 워커(`tsdb-worker`, `mcap-recorder`)는 `camtic-aas.target` 이 같이 켭니다. OPC-UA 구독과 MQTT 발행은 이 저장소 밖 `camtic-opcua-mqtt-bridge` 가 맡습니다. 프로세스는 설치한 사용자 권한으로 실행됩니다. 화면 서비스만 재시작해도 기록 워커와 브리지의 OPC-UA 구독은 유지되고, 화면은 브로커에 남은 마지막 값을 계속 보여 줍니다.
 
 ```bash
 chmod +x scripts/install-service.sh scripts/uninstall-service.sh
@@ -49,12 +68,10 @@ chmod +x scripts/install-service.sh scripts/uninstall-service.sh
 | 같이 재시작 | `sudo systemctl restart camtic-aas.target` |
 | 상태 | `systemctl status camtic-aas.target` |
 | 화면만 재시작 | `sudo systemctl restart camtic-aas-backend-viewer` |
-| 발행만 재시작 | `sudo systemctl restart camtic-aas-publisher` |
 | 화면 로그 | `journalctl -u camtic-aas-backend-viewer -f` |
-| 발행 로그 | `journalctl -u camtic-aas-publisher -f` |
 | 해제 | `./scripts/uninstall-service.sh` |
 
-호스트/포트는 `.env` 의 `SERVER_HOST` / `SERVER_PORT` 를 따릅니다. 개발 중 포그라운드로 띄울 때는 서비스 대신 `python -m app` 와 `python -m publisher` 를 각각 실행합니다.
+호스트/포트는 `.env` 의 `SERVER_HOST` / `SERVER_PORT` 를 따릅니다. 개발 중 포그라운드로 띄울 때는 `python -m app` 를 실행합니다. 발행은 `camtic-opcua-mqtt-bridge` 를 따로 띄웁니다.
 
 ## 설정 (.env)
 
@@ -91,7 +108,6 @@ OS 환경 변수가 이미 설정되어 있으면 `.env` 값보다 우선합니�
 | `OPCUA_SECURITY_POLICY` | `None` 또는 보안 정책 | `None` |
 | `OPCUA_CONNECT_MAX_RETRIES` | 최초 접속 재시도 횟수 (`0` = 무제한) | `3` |
 | `OPCUA_SUBSCRIPTION_PERIOD_MS` | 구독 publishing 주기 | `100` |
-| `OPCUA_MISSING_RETRY_MAX_S` | publisher 가 엣지에 없던 노드를 다시 구독해 보는 간격의 상한(초). 15초에서 두 배씩 늘림 | `60` |
 | `MQTT_ENABLED` | true 이면 live·DB 기록은 MQTT, 시작 시 OPC-UA 상시 구독 없음 | `false` |
 | `MQTT_HOST` / `MQTT_PORT` | 브로커 주소 | `127.0.0.1` / `1883` |
 | `MQTT_TOPIC_PREFIX` | AasPath 앞에 붙는 토픽 | `aas` |
@@ -145,15 +161,15 @@ PLC 태그처럼 NodeId 자체가 다를 때만 `MAPPINGS_DIR/{package_id}.json`
 
 ### MQTT 실시간 값
 
-현장 값의 상시 OPC-UA 구독은 AAS 서버 밖 발행 프로세스가 하나 맡습니다. 발행 프로세스는 카탈로그의 엣지 서버를 구독하고, 값이 바뀔 때만 `engineering.csv` 의 AasPath 로 MQTT에 올립니다. 브로커는 토픽마다 마지막 값을 보관합니다. AAS 서버와 외부 프로그램은 브로커만 구독합니다. 발행 프로세스는 AAS 서버 주소를 모르고, AAS 서버도 발행 프로세스 주소를 모릅니다.
+현장 값의 상시 OPC-UA 구독은 `camtic-opcua-mqtt-bridge` 가 맡습니다. 브리지는 뷰어가 내려 주는 발행 계획을 읽고, 값이 바뀔 때만 AasPath 로 MQTT에 올립니다. 브로커는 토픽마다 마지막 값을 보관합니다. AAS 서버와 외부 프로그램은 브로커만 구독합니다.
 
 ```bash
-# 브로커 정의는 camtic-db-postgres-ts/mqtt-compose 에 있다.
+# 브로커 정의는 camtic-server-infra-compose/mqtt-compose 에 있다.
 # 1883 에 mosquitto 가 이미 떠 있으면 다시 실행하지 않는다.
-docker compose -f ../camtic-db-postgres-ts/mqtt-compose/docker-compose.yml up -d
+docker compose -f ../camtic-server-infra-compose/mqtt-compose/docker-compose.yml up -d
 
-# 설치된 타깃이 발행 서비스를 같이 켠다. 포그라운드로 볼 때만 아래를 쓴다.
-python -m publisher
+# 발행은 형제 저장소에서 띄운다.
+docker compose -f ../camtic-opcua-mqtt-bridge/docker-compose.yml up -d
 ```
 
 토픽 예: `aas/Hyundai_HH7_AAS_Template_v0.3/HH7/RobotKinematicState/JointPosition/J1`
@@ -172,7 +188,7 @@ python -m publisher
 
 `statusCode` 는 TimescaleDB 품질 기록용입니다. 카탈로그 `nodeIdNamespace` 가 `ns=1` 과 다르면 구독·메시지의 NodeId 만 그 번호로 바꿉니다.
 
-발행이 토픽에 도착하는 것을 확인한 뒤 `.env` 에서 `MQTT_ENABLED=true` 로 화면 서비스만 재시작합니다. 그 전에도 화면은 기존 OPC-UA 구독으로 동작합니다. `MQTT_ENABLED=true` 이면 `OPCUA_AUTO_CONNECT` 와 관계없이 시작 시 상시 구독을 하지 않고, live 캐시와 `MFG_RECORD_OPCUA` 기록은 MQTT 수신으로 갱신됩니다. 패키지를 추가하면 `sudo systemctl restart camtic-aas-publisher` 로 발행만 재시작합니다. 현장 쓰기는 MQTT로 만들지 않고, 유틸리티의 요청 시 OPC-UA 연결만 사용합니다.
+발행이 토픽에 도착하는 것을 확인한 뒤 `.env` 에서 `MQTT_ENABLED=true` 로 화면 서비스만 재시작합니다. 그 전에도 화면은 기존 OPC-UA 구독으로 동작합니다. `MQTT_ENABLED=true` 이면 `OPCUA_AUTO_CONNECT` 와 관계없이 시작 시 상시 구독을 하지 않고, live 캐시와 `MFG_RECORD_OPCUA` 기록은 MQTT 수신으로 갱신됩니다. 패키지를 추가하면 브리지가 발행 계획을 다시 읽어 구독을 갱신합니다. 현장 쓰기는 MQTT로 만들지 않고, 유틸리티의 요청 시 OPC-UA 연결만 사용합니다.
 
 ### 네트워크 (OPC-UA 통신 측정 · MQTT 발행 측정)
 
@@ -189,12 +205,12 @@ python -m publisher
 
 모든 토픽은 `_sys` 하위라 TSDB·MCAP·MQTT 로그는 읽지 않습니다. AAS 서버는 실시간 경로(OPC-UA 직접/MQTT)와 상관없이 `_sys/monitor/+`, `_sys/probe/+`, `_sys/health/+` 만 구독합니다(`app/network_monitor.py`). 옛 주소 `#utility/network` 는 `#network/opcua` 로 이동합니다.
 
-**OPC-UA 통신 측정** (`publisher/cadence.py`) — 구독 콜백에서 알림을 값 중복 제거와 MQTT 발행 **앞에서** 셉니다.
+**OPC-UA 통신 측정** (`camtic-opcua-mqtt-bridge` 의 cadence) — 구독 콜백에서 알림을 값 중복 제거와 MQTT 발행 **앞에서** 셉니다.
 - 도착률(스캔 간격 수 ÷ 기대 틱 수), 스캔 간격 분포(1틱·2틱…·격자 밖), 수집기 틱 주기와 위상 드리프트
 - 지연(수신 − SourceTimestamp)과 지터, 엣지 서버 구간(ServerTimestamp − SourceTimestamp), 수신 구간(수신 − ServerTimestamp)
 - publisher 단계별 개수: OPC-UA 알림 → 값 중복 제외 → 발행 대기열 → 덮어써서 버림 → MQTT 발행
 
-**MQTT 발행 측정** (`publisher/publish_stats.py`) — 콜백 뒤 구간입니다.
+**MQTT 발행 측정** (`camtic-opcua-mqtt-bridge` 의 publish stats) — 콜백 뒤 구간입니다.
 - **장비별 발행 주기**: 브로커에 실제로 올라간 메시지의 SourceTimestamp 간격으로, 장비 와일드카드(`<prefix>/<패키지>/<장비>/#`)마다 샘플링 주기·SSOT 대비 드리프트·발행 스캔 속도·간격 분포(1~5틱 이상/격자 밖)·토픽별 갱신 간격·매 틱 변하는 토픽 수·발행이 많은 토픽을 보여 줍니다. 어느 호스트의 시계와도 무관합니다. 값이 안 바뀐 틱은 발행되지 않으므로 간격이 벌어진 것은 무변화인지 유실인지 구분되지 않아 판정하지 않고(격자 밖 간격 5% 주의·25% 이상), 틱 유실은 OPC-UA 통신 측정의 도착률로 봅니다.
 - 대기열 대기: 발행 대기열에 오른 뒤 `publish()` 를 부르기까지
 - 브로커 PUBACK: `publish()` 를 부른 뒤 QoS 1 PUBACK 을 받기까지. 대기 + PUBACK = 발행 합계
@@ -207,8 +223,8 @@ python -m publisher
 - 구독 직후 첫 알림은 현재 값이라 오래된 SourceTimestamp 를 가질 수 있어 모든 지연 통계에서 뺍니다. 연결이 끊긴 뒤 복구 첫 알림도 같습니다.
 - 지연 중 SourceTimestamp 가 들어가는 값(OPC-UA 지연, SourceTimestamp → 브로커 수신)은 엣지·수집기 시계와 publisher 호스트 시계가 동기돼 있어야 의미가 있습니다.
 - 판정 기준은 잠정값입니다. 도착률 95% 이상 정상·80% 이상 주의, MQTT 합계 p99 50 ms 이상 주의·100 ms 이상 이상, 장비 발행 간격의 격자 밖 비율 5% 이상 주의·25% 이상 이상(`app/network_monitor.py` 의 `ARRIVAL_*`, `MQTT_*`, `DEVICE_OFF_GRID_*`).
-- 계측을 켜려면 publisher 와 화면 서비스를 둘 다 재시작합니다. publisher 를 재시작하기 전에는 두 페이지에 "계측 토픽을 아직 받지 못했습니다" 가 보입니다.
-- 설정은 `.env.example` 의 `NETWORK_MONITOR_*` (수집 주기 SSOT, 통계 구간, 계측 발행 간격, 프로브 간격, 오래됨 판정).
+- 계측을 보려면 브리지와 화면 서비스가 같이 떠 있어야 합니다. 브리지가 계측 토픽을 올리기 전에는 두 페이지에 "계측 토픽을 아직 받지 못했습니다" 가 보입니다.
+- 뷰어 설정은 `.env.example` 의 `NETWORK_MONITOR_*` (수집 주기 SSOT, 통계 구간, 오래됨 판정)입니다. 계측을 올리는 간격과 프로브 간격은 브리지 설정입니다.
 
 ### 실시간 그래프
 
@@ -339,10 +355,8 @@ app/
   static/          플랫폼 홈 + HTML 트리 뷰어 (tsdb-monitor.js: TimescaleDB 모니터링 탭)
 sql/               읽기 전용 점검·조회 SQL
 deploy/
-  camtic-aas.target.in                  화면·발행을 같이 켜는 systemd 타깃
+  camtic-aas.target.in                  화면·기록 워커를 같이 켜는 systemd 타깃
   camtic-aas-backend-viewer.service.in  화면 서비스 템플릿
-  camtic-aas-publisher.service.in       발행 서비스 템플릿
-publisher/           엣지 OPC-UA 구독과 MQTT 발행 (python -m publisher)
 scripts/
   create_sample_aasx.py  샘플 AASX 생성 (python -m scripts.create_sample_aasx)
   mfg_inspect.py         기존 DB 읽기 전용 카탈로그 점검

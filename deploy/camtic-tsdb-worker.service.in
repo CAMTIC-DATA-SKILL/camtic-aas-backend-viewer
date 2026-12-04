@@ -1,7 +1,7 @@
 [Unit]
 Description=CAMTIC TimescaleDB Ingest, Alarm & Package Sync Worker
 Documentation=file://@ROOT@/docs/MCAP.md
-After=network.target mosquitto.service camtic-aas-publisher.service
+After=network.target mosquitto.service
 PartOf=camtic-pipeline.target
 
 [Service]

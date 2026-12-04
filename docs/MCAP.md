@@ -6,12 +6,12 @@
 
 ## 1. 한눈에 보기
 
-현장 OPC-UA 데이터를 `publisher` 가 받아 MQTT 브로커에 올리고, 그 아래에서 **서로 독립된 세 구독 프로세스(`tsdb-worker`, `mcap-recorder`, `aas-web`)**가 역할을 나누어 처리한다.  
+현장 OPC-UA 데이터는 `camtic-opcua-mqtt-bridge` 가 받아 MQTT 브로커에 올리고, 그 아래에서 **서로 독립된 세 구독 프로세스(`tsdb-worker`, `mcap-recorder`, `aas-web`)**가 역할을 나누어 처리한다.  
 MCAP 은 MQTT 로 들어오는 값 변화 이벤트를 **하나의 시간축(`sourceTimestamp`)**으로 계속 쌓으며, 의미 있는 구간(이벤트)은 파일을 물리적으로 쪼개지 않고 원본 위에 인덱스를 얹어 조회한다.
 
 | # | 항목 | 결정 |
 | --- | --- | --- |
-| 1 | 프로세스 구조 | 단일 저장소 · 4개 독립 데몬 (`publisher`, `workers.tsdb`, `workers.mcap`, `app`) |
+| 1 | 프로세스 구조 | 이 저장소의 3개 데몬 (`workers.tsdb`, `workers.mcap`, `app`) + 발행은 `camtic-opcua-mqtt-bridge` |
 | 2 | 수신 경로 | MQTT 구독 (`<prefix>/#`, 시스템 토픽 `<prefix>/_sys/#` 제외) |
 | 3 | MQTT 세션 | MQTT 5.0. 기록 워커(`tsdb`, `mcap`)는 `clean_start=False` + `SessionExpiryInterval=0xFFFFFFFF` + 고정 `client_id` + `QoS 1` |
 | 4 | 정렬 기준 | 메시지에 담긴 `sourceTimestamp` |
@@ -26,7 +26,7 @@ MCAP 은 MQTT 로 들어오는 값 변화 이벤트를 **하나의 시간축(`so
 
 ## 2. 프로세스 분리 아키텍처 (Single-Repo, Multi-Daemon)
 
-네 프로세스가 토픽 규칙(`mqtt_messages.py`), 카탈로그(`opcua_catalog.py`), DB 모델(`manufacturing/models.py`) 계약을 공유하므로 저장소는 하나로 유지하되, **실행 진입점과 쓰기 소유권(Single-Writer) 및 systemd 수명주기**를 완전히 분리한다.
+구독 프로세스는 토픽 규칙(`mqtt_messages.py`), 카탈로그(`opcua_catalog.py`), DB 모델(`manufacturing/models.py`) 계약을 이 저장소에서 공유한다. OPC-UA 상시 구독과 MQTT 발행은 `camtic-opcua-mqtt-bridge` 로 빠져 있고, 뷰어는 발행 계획(`GET /api/bridge/publish-plan`)만 내려 준다. **실행 진입점과 쓰기 소유권(Single-Writer) 및 systemd 수명주기**는 프로세스마다 분리한다.
 
 ```mermaid
 flowchart TB
@@ -34,8 +34,8 @@ flowchart TB
         PLC["Collector / 엣지 OPC-UA 서버"]
     end
 
-    subgraph Pipeline["상시 수집·기록 파이프라인 (camtic-pipeline.target)"]
-        PUB["1. publisher<br/>(python -m publisher)<br/>유일한 OPC-UA 상시 구독"]
+    subgraph Pipeline["상시 수집·기록 파이프라인"]
+        PUB["1. opcua-mqtt-bridge<br/>(별도 저장소)<br/>유일한 OPC-UA 상시 구독"]
         BROKER[("Mosquitto 브로커<br/>(1883, QoS 1 + Retain)")]
         TSDB_W["2. tsdb-worker<br/>(python -m workers.tsdb)<br/>OpcUaRecorder + Alarm + PackageSync"]
         MCAP_W["3. mcap-recorder<br/>(python -m workers.mcap)<br/>2초 재정렬 + 스냅샷 + 1시간 회전"]
@@ -63,7 +63,6 @@ flowchart TB
 
     DB -.->|Read Only| WEB
     MCAP_DIR -.->|Read Only| WEB
-    DATA_DIR -.->|Read Only| PUB
     DATA_DIR -.->|Read Only| TSDB_W
 ```
 
@@ -71,14 +70,14 @@ flowchart TB
 
 | 프로세스 | 진입점 | systemd 유닛 | 단독 쓰기(Write) 권한 | 읽기 전용(Read) 참조 |
 | --- | --- | --- | --- | --- |
-| `publisher` | `python -m publisher` | `camtic-aas-publisher.service` | 없음 | `data/packages`, `catalog.json` |
+| `opcua-mqtt-bridge` | `camtic-opcua-mqtt-bridge` | 브리지 compose | 없음 | 뷰어의 발행 계획 API |
 | `tsdb-worker` | `python -m workers.tsdb` | `camtic-tsdb-worker.service` | **TimescaleDB** (`opcua_sample`, `alarm_event`, 메타 동기화) | `data/packages`, `catalog.json` |
 | `mcap-recorder` | `python -m workers.mcap` | `camtic-mcap-recorder.service` | **`mcap/` 폴더** (`.mcap.tmp` → `.mcap`, `last_state.json`) | 없음 (메시지 자체 완결) |
 | `aas-web` | `python -m app` | `camtic-aas-backend-viewer.service` | **`data/` 폴더** (AASX 패키지, 매핑, `ui_live_route.json`) | TimescaleDB, 닫힌 `.mcap` |
 
 ### 2.2 운영 분리 원칙
 
-1. **웹 배포와 수집 격리**: `camtic-pipeline.target` 이 `publisher`, `tsdb-worker`, `mcap-recorder` 세 수집·저장 데몬을 관리한다. 웹 서버(`camtic-aas-backend-viewer.service`)를 재시작해도 파이프라인과 열린 `.mcap.tmp` 기록은 중단되지 않는다.
+1. **웹 배포와 수집 격리**: `camtic-pipeline.target` 이 `tsdb-worker`, `mcap-recorder` 를 관리한다. OPC-UA 발행은 `camtic-opcua-mqtt-bridge` 가 따로 돈다. 웹 서버(`camtic-aas-backend-viewer.service`)를 재시작해도 기록 파이프라인과 열린 `.mcap.tmp` 는 중단되지 않는다.
 2. **UI 상태 격리**: 웹 화면의 실시간 경로 스위치(`live_route.py`)는 공용 `.env` 파일을 직접 고쳐 쓰지 않고 `data/config/ui_live_route.json` 에만 기록한다.
 3. **재시작 무손실 (Persistent Session)**: `tsdb-worker` 와 `mcap-recorder` 는 MQTT 5.0 에서 고정 `client_id` 와 `clean_start=False`, `SessionExpiryInterval=0xFFFFFFFF`(세션 만료 없음) 로 구독한다. 세션 만료가 브로커 상한(`max_session_expiry_interval`)보다 길면 브로커가 상한으로 잘라서 적용한다. 워커가 재시작되는 동안 Mosquitto(`max_queued_messages 100000`)가 메시지를 보관했다가 재접속 즉시 전달한다.
 4. **안전 종료**: `mcap-recorder.service` 는 `KillSignal=SIGINT`, `TimeoutStopSec=30` 을 사용하여 종료 시 버퍼에 남은 데이터를 모두 기록하고 `.mcap.tmp` 를 `.mcap` 으로 닫은 뒤 종료한다.

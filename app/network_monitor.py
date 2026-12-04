@@ -1,9 +1,9 @@
 """네트워크 > OPC-UA 통신 측정 / MQTT 발행 측정.
 
-publisher 가 센 값은 브로커 토픽으로 올라온다.
-    ``<prefix>/_sys/monitor/opcua-cadence``  OPC-UA 콜백 도착 주기 (``publisher.cadence``)
-    ``<prefix>/_sys/monitor/mqtt-publish``   대기열 → 브로커 PUBACK, 브로커 왕복 (``publisher.publish_stats``)
-    ``<prefix>/_sys/probe/publisher``        publisher 가 1초마다 보내는 프로브. viewer 가 받는 데 걸린 시간을 여기서 잰다.
+브리지(camtic-opcua-mqtt-bridge)가 센 값은 브로커 토픽으로 올라온다.
+    ``<prefix>/_sys/monitor/opcua-cadence``  OPC-UA 콜백 도착 주기
+    ``<prefix>/_sys/monitor/mqtt-publish``   대기열 → 브로커 PUBACK, 브로커 왕복
+    ``<prefix>/_sys/probe/publisher``        브리지가 1초마다 보내는 프로브. viewer 가 받는 데 걸린 시간을 여기서 잰다.
 이 모듈은 그 토픽을 라이브 경로(OPC-UA 직접/MQTT)와 상관없이 구독해 두고, 화면과 API 가 쓸 트리로 풀어 준다.
 viewer 와 publisher 는 서로 다른 프로세스이므로 둘 사이의 연결은 브로커 토픽뿐이다.
 """

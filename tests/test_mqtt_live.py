@@ -20,8 +20,6 @@ from app.mqtt_messages import (
 from app.opc_ua.client import DataChange
 from app.opc_ua.session import OpcUaSession
 from app.opcua_api import engineering_live_response, utility_connect_subscribes
-from publisher.outbound import TopicOutbound
-from publisher.service import queue_change
 
 
 HH7 = "Hyundai_HH7_AAS_Template_v0.3"
@@ -140,43 +138,6 @@ def test_workspace_hh7_joint_is_in_the_publish_plan():
     assert found[0].node_id == J1_NODE
     assert found[0].path == "RobotKinematicState/JointPosition/J1"
     assert all(point.package_id == HH7 for point in plan)
-
-
-def test_outbound_publishes_a_changed_value_once_until_the_session_restarts():
-    outbound = TopicOutbound()
-    topic = J1_TOPIC
-    outbound.offer(topic, "{}", "same")
-    outbound.offer(topic, "{}", "same")
-    assert list(outbound._pending) == [topic]
-    outbound.acknowledge(topic, "same")
-    assert outbound.needs(topic, "same") is False
-    outbound.offer(topic, '{"value":1}', "next")
-    assert outbound._pending[topic][0] == "next"
-    outbound.reset_sent()
-    assert outbound.needs(topic, "next") is False
-    outbound.acknowledge(topic, "old")
-    assert topic in outbound._pending
-    outbound.acknowledge(topic, "next")
-    outbound.reset_sent()
-    assert outbound.needs(topic, "next") is True
-
-
-def test_queue_change_skips_an_unchanged_value():
-    from app.mqtt_messages import PublishPoint
-
-    point = PublishPoint(HH7, J1_NODE, J1_TOPIC, "RobotKinematicState/JointPosition/J1")
-    outbound = TopicOutbound()
-    index = {J1_NODE: [point]}
-    change = DataChange(J1_NODE, -82.4, "Good", True, WHEN, None, 0)
-    queue_change(outbound, index, change)
-    queue_change(outbound, index, change)
-    assert len(outbound._pending) == 1
-    payload = json.loads(outbound._pending[J1_TOPIC][1])
-    assert payload["value"] == -82.4
-    assert payload["nodeId"] == J1_NODE
-    queued = DataChange(J1_NODE, -82.5, "Good", True, WHEN, None, 0)
-    queue_change(outbound, index, queued)
-    assert json.loads(outbound._pending[J1_TOPIC][1])["value"] == -82.5
 
 
 def test_mqtt_message_fills_live_cache_without_an_opcua_session():
