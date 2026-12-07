@@ -276,6 +276,62 @@ def test_opcua_disconnect_still_clears_the_live_cache():
     asyncio.run(run())
 
 
+def test_mqtt_feed_resubscribes_wildcard_after_reconnect():
+    """메시지 topic 이 구독 패턴 변수를 덮어쓰면 재접속 때 단일 토픽만 구독한다."""
+
+    async def run() -> None:
+        session = OpcUaSession()
+        feed = MqttFeed(
+            MqttConfig(enabled=True, host="127.0.0.1", port=1883, topic_prefix="aas"),
+            session,
+        )
+        subscribed: list[str] = []
+        sys_topic = "aas/_sys/monitor/opcua-cadence"
+
+        class _Msg:
+            def __init__(self, topic: str) -> None:
+                self.topic = topic
+                self.payload = b"{}"
+
+        class _Client:
+            def __init__(self) -> None:
+                self._round = len(subscribed)
+
+            async def __aenter__(self) -> "_Client":
+                return self
+
+            async def __aexit__(self, *args: object) -> None:
+                return None
+
+            async def subscribe(self, *, topic: str, qos: int = 0) -> None:
+                subscribed.append(topic)
+
+            @property
+            def messages(self):
+                async def _gen():
+                    if self._round == 0:
+                        yield _Msg(sys_topic)
+                        raise ConnectionError("broker restarted")
+                    feed._stop.set()
+                    if False:  # pragma: no cover
+                        yield _Msg(sys_topic)
+
+                return _gen()
+
+        import app.mqtt_feed as mqtt_feed_mod
+
+        original = mqtt_feed_mod._client
+        mqtt_feed_mod._client = lambda cfg, identifier=None: _Client()  # type: ignore[assignment]
+        try:
+            await feed._run()
+        finally:
+            mqtt_feed_mod._client = original  # type: ignore[assignment]
+
+        assert subscribed == ["aas/#", "aas/#"], subscribed
+
+    asyncio.run(run())
+
+
 def test_empty_live_cache_is_filled_from_retained_broker_values():
     async def run() -> None:
         session = OpcUaSession()

@@ -298,28 +298,30 @@ class MqttFeed:
         self.session.set_mqtt_online(False)
 
     async def _run(self) -> None:
-        topic = f"{self.cfg.topic_prefix}/#"
+        # 구독 패턴은 루프 밖에서 고정한다. 메시지 topic 으로 덮어쓰면
+        # 재접속 때 단일 토픽만 구독하게 되어 live 캐시가 멈춘다.
+        subscribe_topic = f"{self.cfg.topic_prefix}/#"
         while not self._stop.is_set():
             try:
                 async with _client(self.cfg) as client:
-                    await client.subscribe(topic=topic, qos=1)
+                    await client.subscribe(topic=subscribe_topic, qos=1)
                     self.last_error = None
                     self.session.set_mqtt_online(True)
                     logger.info(
                         "MQTT 구독 연결: %s:%s topic=%s",
                         self.cfg.host,
                         self.cfg.port,
-                        topic,
+                        subscribe_topic,
                     )
                     async for message in client.messages:
                         if self._stop.is_set():
                             break
                         payload = message.payload
-                        topic = str(message.topic)
+                        msg_topic = str(message.topic)
                         if isinstance(payload, str):
-                            await self.handle_message(payload, topic)
+                            await self.handle_message(payload, msg_topic)
                         else:
-                            await self.handle_message(bytes(payload), topic)
+                            await self.handle_message(bytes(payload), msg_topic)
             except asyncio.CancelledError:
                 raise
             except Exception as exc:
