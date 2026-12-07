@@ -1,0 +1,81 @@
+{
+ "generated_from": "smart_factory/backend/app/config/testbed_aas.json (AAS values as stated) + frontend/public/urdf",
+ "aas_generated_at": "2026-11-30T00:52:43+00:00",
+ "robots": {
+  "ROB-DOOSAN": {
+   "display": "두산 M1509 협동로봇 AAS",
+   "aas_source_file": "Doosan_M1509_AAS_Template_v0.3_snapshot.json",
+   "identification": {
+    "ManufacturerName": "Doosan Robotics",
+    "ProductDesignation": "M1509",
+    "AssetType": "CollaborativeRobot",
+    "SerialNumber": "T1Z5B7",
+    "InstallationLocation": "CAMTIC Physical AI Testbed",
+    "ControllerModel": "CS-01"
+   },
+   "technical": {
+    "NumberOfAxes": "6",
+    "Payload": "15.0",
+    "Reach": "900.0",
+    "Repeatability": "0.03"
+   },
+   "urdf": "urdf/doosan/robot.urdf",
+   "driven_by_live_joints": true,
+   "render_note": "site URDF; zero pose (0 deg) not calibrated against the controller"
+  },
+  "ROB-HH7": {
+   "display": "Hyundai HH7 산업용 로봇 AAS 템플릿",
+   "aas_source_file": "Hyundai_HH7_AAS_Template_v0.3_snapshot.json",
+   "identification": {
+    "ManufacturerName": "Hyundai Robotics",
+    "ProductDesignation": "HH7",
+    "AssetType": "IndustrialRobot"
+   },
+   "technical": {
+    "NumberOfAxes": "6"
+   },
+   "urdf": "urdf/hh7/robot.urdf",
+   "driven_by_live_joints": true,
+   "render_note": "site URDF; zero pose (0 deg) not calibrated against the controller"
+  },
+  "ROB-SCARA": {
+   "display": "엡손 LS6-602 스카라 AAS",
+   "aas_source_file": "Epson_LS6_602_AAS_Template_v0.1.json",
+   "identification": {
+    "ManufacturerName": "Epson",
+    "ProductDesignation": "LS6-602",
+    "AssetType": "SCARA",
+    "InstallationLocation": "CAMTIC Physical AI Testbed",
+    "ControllerModel": "RC90B"
+   },
+   "technical": {
+    "NumberOfAxes": "4",
+    "Payload": "6.0",
+    "Reach": "600.0",
+    "Repeatability": "0.02"
+   },
+   "urdf": "urdf/epson/robot.urdf",
+   "driven_by_live_joints": true,
+   "render_note": "shape reference only: LS6-700 URDF (real robot LS6-602); J3 drawn as up/down (mm -> m, sign -1)"
+  },
+  "ROB-DELTA": {
+   "display": "이구스 DLE-DR-0001 델타로봇 AAS",
+   "aas_source_file": "Igus_DLE_DR_0001_AAS_Template_v0.1_snapshot.json",
+   "identification": {
+    "ManufacturerName": "igus",
+    "ProductDesignation": "DLE-DR-0001",
+    "AssetType": "DeltaRobot",
+    "InstallationLocation": "CAMTIC Physical AI Testbed"
+   },
+   "technical": {
+    "NumberOfAxes": "3",
+    "Payload": "5.0",
+    "Reach": "360.0",
+    "Repeatability": "0.5"
+   },
+   "urdf": "urdf/delta/robot.urdf",
+   "driven_by_live_joints": false,
+   "render_note": "shape reference only: DLE-DR-0054 URDF (real robot DLE-DR-0001); fixed zero pose (received joint values are not angles)"
+  }
+ }
+}

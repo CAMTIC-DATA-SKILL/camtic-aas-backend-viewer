@@ -10,7 +10,7 @@ from basyx.aas import model
 from basyx.aas.adapter.json import AASToJsonEncoder, object_store_to_json
 from basyx.aas.adapter.xml import write_aas_xml_file
 from fastapi import APIRouter, Depends, File, Form, HTTPException, Query, Request, UploadFile
-from fastapi.responses import FileResponse, Response, StreamingResponse
+from fastapi.responses import FileResponse, JSONResponse, Response, StreamingResponse
 from pydantic import BaseModel
 
 from .documentation import (
@@ -596,7 +596,8 @@ def get_simulation(
 ) -> dict[str, Any]:
     """Documentation 메인 STEP과 선택 URDF로 위젯 구동 정보를 반환한다."""
     root_path = request.scope.get("root_path", "")
-    return build_simulation_payload(package, repository, root_path)
+    payload = build_simulation_payload(package, repository, root_path)
+    return JSONResponse(payload, headers={"Cache-Control": "no-store"})
 
 
 @router.get("/packages/{package_id}/simulation/mesh")

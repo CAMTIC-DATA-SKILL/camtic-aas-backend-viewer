@@ -1,0 +1,292 @@
+{
+ "file": "Hyundai_HH7_AAS_Template_v0.3_snapshot.json",
+ "aas_id": "urn:physical-ai:aas:hyundai:hh7:template:v0.3",
+ "display": "Hyundai HH7 산업용 로봇 AAS 템플릿",
+ "asset_id": "urn:physical-ai:asset-type:hyundai:hh7",
+ "identification": {
+  "ManufacturerName": "Hyundai Robotics",
+  "ProductDesignation": "HH7",
+  "AssetType": "IndustrialRobot"
+ },
+ "technical": {
+  "NumberOfAxes": "6"
+ },
+ "source_interface": {
+  "PhysicalInterface": "Ethernet/LAN",
+  "ApplicationProtocol": "TBD",
+  "EdgeRole": "Collector+Parser+AASMapper+OPCUAServer"
+ },
+ "historical": {
+  "CurrentValuePolicy": "AAS_PROPERTY_LATEST_VALUE_ONLY",
+  "HistoricalStorage": "TSDB",
+  "OperationalEventStorage": "EventDB",
+  "EdgeBuffering": "true",
+  "TimestampPolicy": "SOURCE_TIMESTAMP_IF_AVAILABLE_ELSE_EDGE_RECEIVE_TIMESTAMP",
+  "QualityPolicy": "OPCUA_STATUSCODE",
+  "ClockSynchronization": "NTP_OR_PTP_TBD",
+  "PathTrajectorySamplingRange": "10-100 ms"
+ },
+ "mappings": 10,
+ "signals": {
+  "RobotKinematicState/AxisAcceleration": {
+   "aas_value_type": "xs:double",
+   "name": "축 가속도",
+   "definition": "HH7 원천 데이터의 실제 스칼라/벡터 구조와 물리단위를 확인 후 확정",
+   "mapping": "MapAxisAcceleration",
+   "unit": "TBD",
+   "sampling": "FIXED_RATE",
+   "sampling_interval_ms": "10",
+   "raw_source": "TBD",
+   "notes": [
+    "unit_tbd"
+   ]
+  },
+  "RobotKinematicState/JointPosition/J1": {
+   "aas_value_type": "xs:double",
+   "name": "관절 위치",
+   "definition": "HH7 1번 관절 위치",
+   "mapping": "MapJointPosition",
+   "unit": "deg",
+   "sampling": "FIXED_RATE",
+   "sampling_interval_ms": "10",
+   "raw_source": "TBD"
+  },
+  "RobotKinematicState/JointPosition/J2": {
+   "aas_value_type": "xs:double",
+   "name": "관절 위치",
+   "definition": "HH7 2번 관절 위치",
+   "mapping": "MapJointPosition",
+   "unit": "deg",
+   "sampling": "FIXED_RATE",
+   "sampling_interval_ms": "10",
+   "raw_source": "TBD"
+  },
+  "RobotKinematicState/JointPosition/J3": {
+   "aas_value_type": "xs:double",
+   "name": "관절 위치",
+   "definition": "HH7 3번 관절 위치",
+   "mapping": "MapJointPosition",
+   "unit": "deg",
+   "sampling": "FIXED_RATE",
+   "sampling_interval_ms": "10",
+   "raw_source": "TBD"
+  },
+  "RobotKinematicState/JointPosition/J4": {
+   "aas_value_type": "xs:double",
+   "name": "관절 위치",
+   "definition": "HH7 4번 관절 위치",
+   "mapping": "MapJointPosition",
+   "unit": "deg",
+   "sampling": "FIXED_RATE",
+   "sampling_interval_ms": "10",
+   "raw_source": "TBD"
+  },
+  "RobotKinematicState/JointPosition/J5": {
+   "aas_value_type": "xs:double",
+   "name": "관절 위치",
+   "definition": "HH7 5번 관절 위치",
+   "mapping": "MapJointPosition",
+   "unit": "deg",
+   "sampling": "FIXED_RATE",
+   "sampling_interval_ms": "10",
+   "raw_source": "TBD"
+  },
+  "RobotKinematicState/JointPosition/J6": {
+   "aas_value_type": "xs:double",
+   "name": "관절 위치",
+   "definition": "HH7 6번 관절 위치",
+   "mapping": "MapJointPosition",
+   "unit": "deg",
+   "sampling": "FIXED_RATE",
+   "sampling_interval_ms": "10",
+   "raw_source": "TBD"
+  },
+  "RobotKinematicState/JointSpeed/J1": {
+   "aas_value_type": "xs:double",
+   "name": "관절 속도",
+   "definition": "HH7 1번 관절 각속도",
+   "mapping": "MapJointSpeed",
+   "unit": "deg/s",
+   "sampling": "FIXED_RATE",
+   "sampling_interval_ms": "10",
+   "raw_source": "TBD"
+  },
+  "RobotKinematicState/JointSpeed/J2": {
+   "aas_value_type": "xs:double",
+   "name": "관절 속도",
+   "definition": "HH7 2번 관절 각속도",
+   "mapping": "MapJointSpeed",
+   "unit": "deg/s",
+   "sampling": "FIXED_RATE",
+   "sampling_interval_ms": "10",
+   "raw_source": "TBD"
+  },
+  "RobotKinematicState/JointSpeed/J3": {
+   "aas_value_type": "xs:double",
+   "name": "관절 속도",
+   "definition": "HH7 3번 관절 각속도",
+   "mapping": "MapJointSpeed",
+   "unit": "deg/s",
+   "sampling": "FIXED_RATE",
+   "sampling_interval_ms": "10",
+   "raw_source": "TBD"
+  },
+  "RobotKinematicState/JointSpeed/J4": {
+   "aas_value_type": "xs:double",
+   "name": "관절 속도",
+   "definition": "HH7 4번 관절 각속도",
+   "mapping": "MapJointSpeed",
+   "unit": "deg/s",
+   "sampling": "FIXED_RATE",
+   "sampling_interval_ms": "10",
+   "raw_source": "TBD"
+  },
+  "RobotKinematicState/JointSpeed/J5": {
+   "aas_value_type": "xs:double",
+   "name": "관절 속도",
+   "definition": "HH7 5번 관절 각속도",
+   "mapping": "MapJointSpeed",
+   "unit": "deg/s",
+   "sampling": "FIXED_RATE",
+   "sampling_interval_ms": "10",
+   "raw_source": "TBD"
+  },
+  "RobotKinematicState/JointSpeed/J6": {
+   "aas_value_type": "xs:double",
+   "name": "관절 속도",
+   "definition": "HH7 6번 관절 각속도",
+   "mapping": "MapJointSpeed",
+   "unit": "deg/s",
+   "sampling": "FIXED_RATE",
+   "sampling_interval_ms": "10",
+   "raw_source": "TBD"
+  },
+  "RobotKinematicState/TCPOrientation/Rx": {
+   "aas_value_type": "xs:double",
+   "name": "Rx",
+   "definition": "TCP 자세 Rx. 단위 deg."
+  },
+  "RobotKinematicState/TCPOrientation/Rx..Rz": {
+   "mapping": "MapTCPOrientation",
+   "name": "TCP 자세",
+   "unit": "TBD",
+   "aas_value_type": "xs:double",
+   "sampling": "FIXED_RATE",
+   "sampling_interval_ms": "10",
+   "raw_source": "TBD",
+   "notes": [
+    "unit_tbd"
+   ]
+  },
+  "RobotKinematicState/TCPOrientation/Ry": {
+   "aas_value_type": "xs:double",
+   "name": "Ry",
+   "definition": "TCP 자세 Ry. 단위 deg."
+  },
+  "RobotKinematicState/TCPOrientation/Rz": {
+   "aas_value_type": "xs:double",
+   "name": "Rz",
+   "definition": "TCP 자세 Rz. 단위 deg."
+  },
+  "RobotKinematicState/TCPPosition/X": {
+   "aas_value_type": "xs:double",
+   "name": "TCP X 위치",
+   "definition": "Tool Center Point의 X축 위치"
+  },
+  "RobotKinematicState/TCPPosition/X..Z": {
+   "mapping": "MapTCPPosition",
+   "name": "TCP 위치",
+   "unit": "mm",
+   "aas_value_type": "xs:double",
+   "sampling": "FIXED_RATE",
+   "sampling_interval_ms": "10",
+   "raw_source": "TBD"
+  },
+  "RobotKinematicState/TCPPosition/Y": {
+   "aas_value_type": "xs:double",
+   "name": "TCP Y 위치",
+   "definition": "Tool Center Point의 Y축 위치"
+  },
+  "RobotKinematicState/TCPPosition/Z": {
+   "aas_value_type": "xs:double",
+   "name": "TCP Z 위치",
+   "definition": "Tool Center Point의 Z축 위치"
+  },
+  "RobotKinematicState/TCPSpeed": {
+   "aas_value_type": "xs:double",
+   "name": "TCP 속도",
+   "definition": "TCP의 현재 속도",
+   "mapping": "MapTCPSpeed",
+   "unit": "mm/s",
+   "sampling": "FIXED_RATE",
+   "sampling_interval_ms": "10",
+   "raw_source": "TBD"
+  },
+  "RobotKinematicState/ToolPoseTCPOffset/*": {
+   "mapping": "MapToolPose",
+   "name": "툴 포즈/TCP 오프셋",
+   "unit": "mm, deg",
+   "aas_value_type": "xs:double",
+   "sampling": "FIXED_RATE",
+   "sampling_interval_ms": "10",
+   "raw_source": "TBD"
+  },
+  "RobotKinematicState/ToolPoseTCPOffset/Orientation/Component1": {
+   "aas_value_type": "xs:double",
+   "name": "자세 오프셋 성분 1",
+   "definition": "자세 표현방식은 HH7 원천 인터페이스 확인 후 확정"
+  },
+  "RobotKinematicState/ToolPoseTCPOffset/Orientation/Component2": {
+   "aas_value_type": "xs:double",
+   "name": "자세 오프셋 성분 2",
+   "definition": "자세 표현방식은 HH7 원천 인터페이스 확인 후 확정"
+  },
+  "RobotKinematicState/ToolPoseTCPOffset/Orientation/Component3": {
+   "aas_value_type": "xs:double",
+   "name": "자세 오프셋 성분 3",
+   "definition": "자세 표현방식은 HH7 원천 인터페이스 확인 후 확정"
+  },
+  "RobotKinematicState/ToolPoseTCPOffset/Position/X": {
+   "aas_value_type": "xs:double",
+   "name": "X 위치 오프셋",
+   "definition": "툴/TCP 위치 오프셋"
+  },
+  "RobotKinematicState/ToolPoseTCPOffset/Position/Y": {
+   "aas_value_type": "xs:double",
+   "name": "Y 위치 오프셋",
+   "definition": "툴/TCP 위치 오프셋"
+  },
+  "RobotKinematicState/ToolPoseTCPOffset/Position/Z": {
+   "aas_value_type": "xs:double",
+   "name": "Z 위치 오프셋",
+   "definition": "툴/TCP 위치 오프셋"
+  },
+  "RobotOperationalState/ProgramTaskState": {
+   "aas_value_type": "xs:string",
+   "name": "프로그램/작업 상태",
+   "definition": "현재 로봇 프로그램 또는 작업 상태",
+   "mapping": "MapProgramTaskState",
+   "unit": "-",
+   "sampling": "CHANGE_BASED",
+   "raw_source": "TBD"
+  },
+  "RobotOperationalState/RobotMode": {
+   "aas_value_type": "xs:string",
+   "name": "로봇 모드",
+   "definition": "현재 로봇 운전 모드",
+   "mapping": "MapRobotMode",
+   "unit": "-",
+   "sampling": "CHANGE_BASED",
+   "raw_source": "TBD"
+  },
+  "RobotOperationalState/SystemStatus": {
+   "aas_value_type": "xs:string",
+   "name": "시스템 상태",
+   "definition": "현재 시스템 상태. 실제 원천 인터페이스의 상태 비트 구조 확인 후 확장 가능",
+   "mapping": "MapSystemStatus",
+   "unit": "-",
+   "sampling": "CHANGE_BASED",
+   "raw_source": "TBD"
+  }
+ }
+}

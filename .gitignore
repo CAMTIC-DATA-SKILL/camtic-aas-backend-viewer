@@ -227,6 +227,7 @@ logs/
 data/packages/*/opcua/
 data/packages/*/cad/
 data/packages/*/usd/
+data/packages/*/sim/
 data/archive/
 
 # Local OPC-UA server catalog (endpoints / site overrides)

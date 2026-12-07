@@ -1,0 +1,113 @@
+{
+ "file": "Epson_LS6_602_AAS_Template_v0.1.json",
+ "aas_id": "urn:physical-ai:aas:epson:ls6-602:testbed:v0.1",
+ "display": "엡손 LS6-602 스카라 AAS",
+ "asset_id": "urn:physical-ai:asset:epson:ls6-602:testbed",
+ "identification": {
+  "ManufacturerName": "Epson",
+  "ProductDesignation": "LS6-602",
+  "AssetType": "SCARA",
+  "InstallationLocation": "CAMTIC Physical AI Testbed",
+  "ControllerModel": "RC90B"
+ },
+ "technical": {
+  "NumberOfAxes": "4",
+  "Payload": "6.0",
+  "Reach": "600.0",
+  "Repeatability": "0.02"
+ },
+ "source_interface": {
+  "PhysicalInterface": "Ethernet",
+  "ApplicationProtocol": "TCP CRLF JSON. 컨트롤러가 192.168.1.2:5002 로 송신. 명령은 컨트롤러 5003.",
+  "EdgeRole": "SPEL+ Main.prg 가 컨트롤러 안에서 JSON을 보낸다. RC+ SDK 경유가 아니다.",
+  "Endpoint": "192.168.1.121 TCP 5002/5003",
+  "PlcRole": "Robot03_Scara"
+ },
+ "historical": {
+  "CurrentValuePolicy": "AAS_PROPERTY_LATEST_VALUE_ONLY",
+  "HistoricalStorage": "TSDB",
+  "OperationalEventStorage": "EventDB",
+  "EdgeBuffering": "true",
+  "TimestampPolicy": "SOURCE_TIMESTAMP_IF_AVAILABLE_ELSE_EDGE_RECEIVE_TIMESTAMP",
+  "QualityPolicy": "OPCUA_STATUSCODE",
+  "ClockSynchronization": "NTP_OR_PTP_TBD",
+  "PathTrajectorySamplingRange": "10-100 ms"
+ },
+ "mappings": 3,
+ "signals": {
+  "RobotKinematicState/JointPosition/J1": {
+   "aas_value_type": "xs:double",
+   "name": "관절 위치",
+   "definition": "Epson_LS6_602 1번 관절 위치",
+   "mapping": "MapJointPosition",
+   "unit": "J1 J2 J4 deg, J3 mm",
+   "sampling": "FIXED_RATE",
+   "sampling_interval_ms": "1000",
+   "raw_source": "RC90B Main.prg JSON Joint.J1..J4.Position. Agl(1..4). J1 J2 J4 deg, J3 mm. 약 1초 주기."
+  },
+  "RobotKinematicState/JointPosition/J2": {
+   "aas_value_type": "xs:double",
+   "name": "관절 위치",
+   "definition": "Epson_LS6_602 2번 관절 위치",
+   "mapping": "MapJointPosition",
+   "unit": "J1 J2 J4 deg, J3 mm",
+   "sampling": "FIXED_RATE",
+   "sampling_interval_ms": "1000",
+   "raw_source": "RC90B Main.prg JSON Joint.J1..J4.Position. Agl(1..4). J1 J2 J4 deg, J3 mm. 약 1초 주기."
+  },
+  "RobotKinematicState/JointPosition/J3": {
+   "aas_value_type": "xs:double",
+   "name": "관절 위치",
+   "definition": "직동축. Main.prg 주석상 단위는 mm.",
+   "mapping": "MapJointPosition",
+   "unit": "J1 J2 J4 deg, J3 mm",
+   "sampling": "FIXED_RATE",
+   "sampling_interval_ms": "1000",
+   "raw_source": "RC90B Main.prg JSON Joint.J1..J4.Position. Agl(1..4). J1 J2 J4 deg, J3 mm. 약 1초 주기."
+  },
+  "RobotKinematicState/JointPosition/J4": {
+   "aas_value_type": "xs:double",
+   "name": "관절 위치",
+   "definition": "Epson_LS6_602 4번 관절 위치",
+   "mapping": "MapJointPosition",
+   "unit": "J1 J2 J4 deg, J3 mm",
+   "sampling": "FIXED_RATE",
+   "sampling_interval_ms": "1000",
+   "raw_source": "RC90B Main.prg JSON Joint.J1..J4.Position. Agl(1..4). J1 J2 J4 deg, J3 mm. 약 1초 주기."
+  },
+  "RobotKinematicState/TCPOrientation/Rz": {
+   "aas_value_type": "xs:double",
+   "name": "TCP 자세",
+   "definition": "스카라 TCP 자세. CU(CurPos)의 Rz. 단위 deg.",
+   "mapping": "MapTCPOrientation",
+   "unit": "deg",
+   "sampling": "FIXED_RATE",
+   "sampling_interval_ms": "1000",
+   "raw_source": "Main.prg Cartesian.Orientation.Rz = CU(CurPos)."
+  },
+  "RobotKinematicState/TCPPosition/X": {
+   "aas_value_type": "xs:double",
+   "name": "TCP X 위치",
+   "definition": "Tool Center Point의 X축 위치"
+  },
+  "RobotKinematicState/TCPPosition/X..Z": {
+   "mapping": "MapTCPPosition",
+   "name": "TCP 위치",
+   "unit": "mm",
+   "aas_value_type": "xs:double",
+   "sampling": "FIXED_RATE",
+   "sampling_interval_ms": "1000",
+   "raw_source": "Main.prg Cartesian.Position. CurPos 의 CX CY CZ."
+  },
+  "RobotKinematicState/TCPPosition/Y": {
+   "aas_value_type": "xs:double",
+   "name": "TCP Y 위치",
+   "definition": "Tool Center Point의 Y축 위치"
+  },
+  "RobotKinematicState/TCPPosition/Z": {
+   "aas_value_type": "xs:double",
+   "name": "TCP Z 위치",
+   "definition": "Tool Center Point의 Z축 위치"
+  }
+ }
+}

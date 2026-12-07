@@ -1,0 +1,617 @@
+﻿<?xml version="1.0" encoding="utf-8"?>
+<robot name="delta_v5">
+  <link name="base_link">
+    <inertial>
+      <origin xyz="-1.1778051107165762e-06 2.423106731774523e-05 0.51807461995042" rpy="0.0 0.0 0.0" />
+      <mass value="28.801582989045166" />
+      <inertia ixx="1.6763028914375395" iyy="1.6773683438414366" izz="2.120504674343011" ixy="8.775060800490153e-06" iyz="-3.673674695711866e-05" ixz="5.5969784653934985e-06" />
+    </inertial>
+    <visual name="base_link_visual">
+      <origin xyz="0.0 0.0 0.0" rpy="0.0 0.0 0.0" />
+      <geometry>
+        <mesh filename="meshes/base_link.stl" scale="0.001 0.001 0.001" />
+      </geometry>
+    </visual>
+    <collision name="base_link_collision">
+      <origin xyz="0.0 0.0 0.0" rpy="0.0 0.0 0.0" />
+      <geometry>
+        <mesh filename="meshes/base_link.stl" scale="0.001 0.001 0.001" />
+      </geometry>
+    </collision>
+  </link>
+  <link name="carriage_1">
+    <inertial>
+      <origin xyz="0.02000011593310981 0.022036902730333735 0.052646059363401325" rpy="0.0 -0.0 0.0" />
+      <mass value="1.7630280082025431" />
+      <inertia ixx="0.001796357568121243" iyy="0.002151521498410053" izz="0.0012345845249031318" ixy="-1.2066698690208282e-09" iyz="1.740998308540076e-08" ixz="1.0190801378427296e-08" />
+    </inertial>
+    <visual name="carriage_1_visual">
+      <origin xyz="0.019999999943367732 0.15616352805195485 0.6858921245438743" rpy="2.356194490666603 2.4073202436622466e-11 1.2246467991738572e-16" />
+      <geometry>
+        <mesh filename="meshes/carriage_1.stl" scale="0.001 0.001 0.001" />
+      </geometry>
+    </visual>
+    <collision name="carriage_1_collision">
+      <origin xyz="0.019999999943367732 0.15616352805195485 0.6858921245438743" rpy="2.356194490666603 2.4073202436622466e-11 1.2246467991738572e-16" />
+      <geometry>
+        <mesh filename="meshes/carriage_1.stl" scale="0.001 0.001 0.001" />
+      </geometry>
+    </collision>
+  </link>
+  <link name="rod_1a">
+    <inertial>
+      <origin xyz="-0.0010713432225691922 0.16493081231282777 -0.25059186004517653" rpy="0.0 -0.0 0.0" />
+      <mass value="0.5942196139063712" />
+      <inertia ixx="0.02161479270546858" iyy="0.015082457512206174" izz="0.0065448783527663375" ixy="4.241322074853039e-05" iyz="0.009913988448546053" ixz="-6.441186268713126e-05" />
+    </inertial>
+    <visual name="rod_1a_visual">
+      <origin xyz="0.03815105177044387 0.3769632157494728 -0.5183945743314913" rpy="-0.002890135418499309 0.0018280932354543754 0.0037181438588623685" />
+      <geometry>
+        <mesh filename="meshes/rod_1a.stl" scale="0.001 0.001 0.001" />
+      </geometry>
+    </visual>
+    <collision name="rod_1a_collision">
+      <origin xyz="0.03815105177044387 0.3769632157494728 -0.5183945743314913" rpy="-0.002890135418499309 0.0018280932354543754 0.0037181438588623685" />
+      <geometry>
+        <mesh filename="meshes/rod_1a.stl" scale="0.001 0.001 0.001" />
+      </geometry>
+    </collision>
+  </link>
+  <link name="rod_1b">
+    <inertial>
+      <origin xyz="-0.0010713540733393412 0.164931231899863 -0.2505924035905898" rpy="0.0 -0.0 0.0" />
+      <mass value="0.5942172455638192" />
+      <inertia ixx="0.021614562030842485" iyy="0.01508229096270787" izz="0.006544814311783036" ixy="4.242271154116917e-05" iyz="0.009913885478848397" ixz="-6.440481662015312e-05" />
+    </inertial>
+    <visual name="rod_1b_visual">
+      <origin xyz="-0.0428952823326322 0.37660825976301426 -0.5182816963391066" rpy="-0.0028882247518779397 0.0009567656583996697 0.0050419948511956775" />
+      <geometry>
+        <mesh filename="meshes/rod_1b.stl" scale="0.001 0.001 0.001" />
+      </geometry>
+    </visual>
+    <collision name="rod_1b_collision">
+      <origin xyz="-0.0428952823326322 0.37660825976301426 -0.5182816963391066" rpy="-0.0028882247518779397 0.0009567656583996697 0.0050419948511956775" />
+      <geometry>
+        <mesh filename="meshes/rod_1b.stl" scale="0.001 0.001 0.001" />
+      </geometry>
+    </collision>
+  </link>
+  <link name="carriage_2">
+    <inertial>
+      <origin xyz="0.029718889768660512 -0.0015546595728287472 0.05126455944518519" rpy="0.0 -5.551115123125783e-17 2.7755575615628914e-17" />
+      <mass value="1.7630280065187134" />
+      <inertia ixx="0.0020094549143242282" iyy="0.001938424492790261" izz="0.0012345845319053715" ixy="0.0001739943181918383" iyz="3.095282607046973e-09" ixz="1.9903208432607046e-08" />
+    </inertial>
+    <visual name="carriage_2_visual">
+      <origin xyz="0.13361285361850958 0.08327455642854834 0.6845106244787031" rpy="-2.67794504496885 -0.6590580354593736 3.141592653589793" />
+      <geometry>
+        <mesh filename="meshes/carriage_2.stl" scale="0.001 0.001 0.001" />
+      </geometry>
+    </visual>
+    <collision name="carriage_2_collision">
+      <origin xyz="0.13361285361850958 0.08327455642854834 0.6845106244787031" rpy="-2.67794504496885 -0.6590580354593736 3.141592653589793" />
+      <geometry>
+        <mesh filename="meshes/carriage_2.stl" scale="0.001 0.001 0.001" />
+      </geometry>
+    </collision>
+  </link>
+  <link name="rod_2a">
+    <inertial>
+      <origin xyz="0.14201475232873648 -0.08240172957093328 -0.25108008378831725" rpy="0.0 -0.0 0.0" />
+      <mass value="0.5942178420961378" />
+      <inertia ixx="0.01677166094846281" iyy="0.019984324924532025" izz="0.006486643321581106" ixy="0.002810471001711527" iyz="-0.004962793062584302" ixz="0.008553084527082751" />
+    </inertial>
+    <visual name="rod_2a_visual">
+      <origin xyz="0.3043149674863995 -0.22336280245101509 -0.5194142479696804" rpy="0.0024489461809629825 0.005348089050606096 -0.0013089197566125144" />
+      <geometry>
+        <mesh filename="meshes/rod_2a.stl" scale="0.001 0.001 0.001" />
+      </geometry>
+    </visual>
+    <collision name="rod_2a_collision">
+      <origin xyz="0.3043149674863995 -0.22336280245101509 -0.5194142479696804" rpy="0.0024489461809629825 0.005348089050606096 -0.0013089197566125144" />
+      <geometry>
+        <mesh filename="meshes/rod_2a.stl" scale="0.001 0.001 0.001" />
+      </geometry>
+    </collision>
+  </link>
+  <link name="rod_2b">
+    <inertial>
+      <origin xyz="0.14201527814094686 -0.08240204839197737 -0.251081063900056" rpy="0.0 -0.0 0.0" />
+      <mass value="0.5942180744268959" />
+      <inertia ixx="0.016771711813296564" iyy="0.01998430008169852" izz="0.006486660907498195" ixy="0.002810499623618746" iyz="-0.004962777895789034" ixz="0.00855311120034343" />
+    </inertial>
+    <visual name="rod_2b_visual">
+      <origin xyz="0.34500730842641014 -0.15356908060598712 -0.5193035676360973" rpy="0.005783457476029481 0.0034320936545444722 -0.0071752459227502115" />
+      <geometry>
+        <mesh filename="meshes/rod_2b.stl" scale="0.001 0.001 0.001" />
+      </geometry>
+    </visual>
+    <collision name="rod_2b_collision">
+      <origin xyz="0.34500730842641014 -0.15356908060598712 -0.5193035676360973" rpy="0.005783457476029481 0.0034320936545444722 -0.0071752459227502115" />
+      <geometry>
+        <mesh filename="meshes/rod_2b.stl" scale="0.001 0.001 0.001" />
+      </geometry>
+    </collision>
+  </link>
+  <link name="carriage_3">
+    <inertial>
+      <origin xyz="-0.004420523523729063 0.029429381326737475 0.053347130270109705" rpy="-5.551115123125784e-17 -0.0 -2.775557561562892e-17" />
+      <mass value="1.7630280062182873" />
+      <inertia ixx="0.0020094572766882" iyy="0.0019384221287598894" izz="0.0012345845312660038" ixy="-0.00017399383603026384" iyz="1.8881979555211356e-08" ixz="-7.013246472063403e-09" />
+    </inertial>
+    <visual name="carriage_3_visual">
+      <origin xyz="-0.10831463411795499 0.11425841759138308 0.6865931953130101" rpy="-2.6779450449679163 0.6590580354587502 3.141592653589793" />
+      <geometry>
+        <mesh filename="meshes/carriage_3.stl" scale="0.001 0.001 0.001" />
+      </geometry>
+    </visual>
+    <collision name="carriage_3_collision">
+      <origin xyz="-0.10831463411795499 0.11425841759138308 0.6865931953130101" rpy="-2.6779450449679163 0.6590580354587502 3.141592653589793" />
+      <geometry>
+        <mesh filename="meshes/carriage_3.stl" scale="0.001 0.001 0.001" />
+      </geometry>
+    </collision>
+  </link>
+  <link name="rod_3a">
+    <inertial>
+      <origin xyz="-0.14351981336335728 -0.08203357714931253 -0.2503437572819112" rpy="0.0 -0.0 0.0" />
+      <mass value="0.5942178420957128" />
+      <inertia ixx="0.01666839712175524" iyy="0.019999024638660635" izz="0.006575207434036754" ixy="-0.002827443006783742" iyz="-0.0049262052184550756" ixz="-0.008618333725399031" />
+    </inertial>
+    <visual name="rod_3a_visual">
+      <origin xyz="-0.3475439392294392 -0.15115446591965576 -0.5183196262976996" rpy="-0.011214898537274323 -0.008242804863197452 -0.025231409874532693" />
+      <geometry>
+        <mesh filename="meshes/rod_3a.stl" scale="0.001 0.001 0.001" />
+      </geometry>
+    </visual>
+    <collision name="rod_3a_collision">
+      <origin xyz="-0.3475439392294392 -0.15115446591965576 -0.5183196262976996" rpy="-0.011214898537274323 -0.008242804863197452 -0.025231409874532693" />
+      <geometry>
+        <mesh filename="meshes/rod_3a.stl" scale="0.001 0.001 0.001" />
+      </geometry>
+    </collision>
+  </link>
+  <link name="rod_3b">
+    <inertial>
+      <origin xyz="-0.1435170198427609 -0.0820396582507455 -0.25034476241946485" rpy="0.0 -0.0 0.0" />
+      <mass value="0.5942180743980063" />
+      <inertia ixx="0.016668826074271524" iyy="0.019998625056849996" izz="0.006575221666424824" ixy="-0.0028276922106554225" iyz="-0.0049264519730605845" ixz="-0.008618209333100623" />
+    </inertial>
+    <visual name="rod_3b_visual">
+      <origin xyz="-0.3073345979948349 -0.22263037220808504 -0.5179487133839011" rpy="0.004847334383202957 0.0011775676718302724 0.0029530949508330085" />
+      <geometry>
+        <mesh filename="meshes/rod_3b.stl" scale="0.001 0.001 0.001" />
+      </geometry>
+    </visual>
+    <collision name="rod_3b_collision">
+      <origin xyz="-0.3073345979948349 -0.22263037220808504 -0.5179487133839011" rpy="0.004847334383202957 0.0011775676718302724 0.0029530949508330085" />
+      <geometry>
+        <mesh filename="meshes/rod_3b.stl" scale="0.001 0.001 0.001" />
+      </geometry>
+    </collision>
+  </link>
+  <link name="moving_platform">
+    <inertial>
+      <origin xyz="0.04050005932760795 0.04700238189836212 -1.1176915559740763e-08" rpy="0.0 -0.0 0.0" />
+      <mass value="0.7976218664646458" />
+      <inertia ixx="0.0008766236175193927" iyy="0.0008764402496920158" izz="0.0017279389633899171" ixy="4.29903504436219e-09" iyz="-2.206522466419858e-10" ixz="-2.6776869830390606e-10" />
+    </inertial>
+    <visual name="moving_platform_visual">
+      <origin xyz="0.040499983643147906 0.04700000989218072 -0.0170000112038258" rpy="-4.743540833014543e-07 -2.7593027761506737e-07 4.163893041852923e-07" />
+      <geometry>
+        <mesh filename="meshes/moving_platform.stl" scale="0.001 0.001 0.001" />
+      </geometry>
+    </visual>
+    <collision name="moving_platform_collision">
+      <origin xyz="0.040499983643147906 0.04700000989218072 -0.0170000112038258" rpy="-4.743540833014543e-07 -2.7593027761506737e-07 4.163893041852923e-07" />
+      <geometry>
+        <mesh filename="meshes/moving_platform.stl" scale="0.001 0.001 0.001" />
+      </geometry>
+    </collision>
+  </link>
+  <link name="dummy_1a_up_10">
+    <inertial>
+      <origin xyz="-7.184182138075812e-11 2.923319470937713e-09 3.2875765754170062e-09" rpy="0.0 -0.0 0.0" />
+      <mass value="0.004110250388446776" />
+      <inertia ixx="4.110250388395659e-08" iyy="4.110250388395659e-08" izz="4.110250388449869e-08" ixy="-1.3552527156068739e-20" iyz="-1.1061504392157622e-47" ixz="-1.3552527156068805e-20" />
+    </inertial>
+  </link>
+  <link name="dummy_1a_up_15">
+    <inertial>
+      <origin xyz="-0.04050000007190305 -0.37830744335466127 0.5172224295655493" rpy="0.0 0.0 0.0" />
+      <mass value="0.013872095061007434" />
+      <inertia ixx="3.121221388725086e-07" iyy="3.121221388720726e-07" izz="3.12122138873379e-07" ixy="-8.225300621892771e-20" iyz="4.2975589698763766e-19" ixz="5.2393206408802496e-20" />
+    </inertial>
+  </link>
+  <link name="dummy_1b_up_10">
+    <inertial>
+      <origin xyz="-7.184182138075812e-11 2.9219407338132444e-09 3.2889552414872013e-09" rpy="0.0 -0.0 0.0" />
+      <mass value="0.004110250388446646" />
+      <inertia ixx="4.110250388439027e-08" iyy="4.110250388504079e-08" izz="4.110250388439027e-08" ixy="6.709531309925728e-35" iyz="1.0842021724855044e-19" ixz="8.849203481099575e-47" />
+    </inertial>
+  </link>
+  <link name="dummy_1b_up_15">
+    <inertial>
+      <origin xyz="-7.184183026254232e-11 2.9219407338132444e-09 3.4387311131922616e-09" rpy="0.0 -0.0 -4.484155085839415e-44" />
+      <mass value="0.01387209506100743" />
+      <inertia ixx="3.121221388725087e-07" iyy="3.12122138873376e-07" izz="3.121221388729423e-07" ixy="5.421010862427543e-20" iyz="8.673617379884034e-19" ixz="-1.0842021724855143e-19" />
+    </inertial>
+  </link>
+  <link name="dummy_1a_down_10">
+    <inertial>
+      <origin xyz="-1.477339344191364e-09 1.0923245419292017e-09 -6.169526445276575e-11" rpy="0.0 -0.0 0.0" />
+      <mass value="0.004110250388446646" />
+      <inertia ixx="4.11025038844665e-08" iyy="4.1102503884466514e-08" izz="4.110250388446142e-08" ixy="1.694068897028452e-21" iyz="4.235164801549956e-22" ixz="-8.470329472543003e-22" />
+    </inertial>
+  </link>
+  <link name="dummy_1a_down_15">
+    <inertial>
+      <origin xyz="-1.4773393264277956e-09 1.092324515283849e-09 -6.169525557098154e-11" rpy="0.0 -0.0 0.0" />
+      <mass value="0.01387209506100743" />
+      <inertia ixx="3.1212213887267136e-07" iyy="3.1212213887267146e-07" izz="3.1212213887267146e-07" ixy="6.776542232167297e-21" iyz="5.0823330449262236e-21" ixz="-1.694065894508601e-21" />
+    </inertial>
+  </link>
+  <link name="dummy_1b_down_10">
+    <inertial>
+      <origin xyz="-1.4773493806075067e-09 4.819858121507537e-09 2.2886575523628496e-09" rpy="0.0 -0.0 -4.591774807899561e-41" />
+      <mass value="0.004110250388446646" />
+      <inertia ixx="4.1102503884468195e-08" iyy="4.110250388446481e-08" izz="4.110250388447157e-08" ixy="8.470425627449476e-22" iyz="8.470329407264549e-22" ixz="8.470418599391015e-22" />
+    </inertial>
+  </link>
+  <link name="dummy_1b_down_15">
+    <inertial>
+      <origin xyz="-1.4773493361985856e-09 4.819858130389321e-09 2.288657547921957e-09" rpy="0.0 -0.0 0.0" />
+      <mass value="0.01387209506100743" />
+      <inertia ixx="3.1212213887265103e-07" iyy="3.1212213887267136e-07" izz="3.1212213887264425e-07" ixy="-1.0164457495819374e-20" iyz="-1.6942012559090192e-21" ixz="-8.47066787604405e-22" />
+    </inertial>
+  </link>
+  <link name="dummy_2a_up_10">
+    <inertial>
+      <origin xyz="-8.5597051224795e-10 -2.7420367132435785e-09 3.3121743570063702e-09" rpy="0.0 -0.0 0.0" />
+      <mass value="0.004110250388446646" />
+      <inertia ixx="4.1102503883306066e-08" iyy="4.110250388395659e-08" izz="4.110250388439027e-08" ixy="-5.421010862427569e-20" iyz="-5.421010862427522e-20" ixz="-1.0842021724855044e-19" />
+    </inertial>
+  </link>
+  <link name="dummy_2a_up_15">
+    <inertial>
+      <origin xyz="-8.559704056665396e-10 -2.7420367132435785e-09 3.312174499114917e-09" rpy="0.0 -0.0 0.0" />
+      <mass value="0.01387209506100743" />
+      <inertia ixx="3.121221388690393e-07" iyy="3.12122138870774e-07" izz="3.121221388733761e-07" ixy="3.252606517456515e-19" iyz="2.168404344971009e-19" ixz="4.336808689942018e-19" />
+    </inertial>
+  </link>
+  <link name="dummy_2b_up_10">
+    <inertial>
+      <origin xyz="-8.456319022798198e-10 -4.5454529029598234e-10 3.3251500752840003e-09" rpy="0.0 -0.0 0.0" />
+      <mass value="0.004110250388446646" />
+      <inertia ixx="4.110250388417343e-08" iyy="4.110250388482395e-08" izz="4.110250388471553e-08" ixy="-2.710505431213808e-20" iyz="1.0842021724855043e-19" ixz="1.0842021724855044e-19" />
+    </inertial>
+  </link>
+  <link name="dummy_2b_up_15">
+    <inertial>
+      <origin xyz="-8.456319022798198e-10 -4.54545272532414e-10 3.3664664300658844e-09" rpy="0.0 -0.0 0.0" />
+      <mass value="0.01387209506100743" />
+      <inertia ixx="3.1212213887164136e-07" iyy="3.1212213887424345e-07" izz="3.121221388725087e-07" ixy="-1.08420217248551e-19" iyz="-1.147313117665966e-44" ixz="4.3368086899421795e-19" />
+    </inertial>
+  </link>
+  <link name="dummy_2a_down_10">
+    <inertial>
+      <origin xyz="-9.420407875992964e-10 -4.257636803117748e-09 -4.629290619728721e-09" rpy="0.0 -0.0 -2.755064884739735e-40" />
+      <mass value="0.004110250388446646" />
+      <inertia ixx="4.110250388446311e-08" iyy="4.110250388446567e-08" izz="4.1102503884468195e-08" ixy="-2.541105941304668e-21" iyz="3.046327813141491e-29" ixz="-2.117582368135751e-22" />
+    </inertial>
+  </link>
+  <link name="dummy_2a_down_15">
+    <inertial>
+      <origin xyz="-9.420407920401887e-10 -4.257636811999532e-09 -4.629290615287829e-09" rpy="0.0 -0.0 0.0" />
+      <mass value="0.01387209506100743" />
+      <inertia ixx="3.121221388726848e-07" iyy="3.121221388726646e-07" izz="3.1212213887270524e-07" ixy="7.666954320586201e-26" iyz="-3.3878610662163642e-21" ixz="-1.6940658945086005e-21" />
+    </inertial>
+  </link>
+  <link name="dummy_2b_down_10">
+    <inertial>
+      <origin xyz="-1.7331441082291122e-09 1.178610098406807e-09 -2.529449010246765e-09" rpy="0.0 -0.0 7.11725095224432e-40" />
+      <mass value="0.004110250388446646" />
+      <inertia ixx="4.1102503884466064e-08" iyy="4.110250388447497e-08" izz="4.1102503884468195e-08" ixy="2.964641146107955e-21" iyz="-1.0587890516384063e-22" ixz="4.235164736271501e-22" />
+    </inertial>
+  </link>
+  <link name="dummy_2b_down_15">
+    <inertial>
+      <origin xyz="-1.733144099347328e-09 1.178610100627253e-09 -2.5294490080263186e-09" rpy="-1.925929944387236e-34 9.62964972193618e-35 3.761581922631321e-37" />
+      <mass value="0.01387209506100743" />
+      <inertia ixx="3.1212213887266363e-07" iyy="3.121221388726645e-07" izz="3.121221388726645e-07" ixy="3.388669004575111e-21" iyz="4.2351647362715008e-22" ixz="-5.082333044926219e-21" />
+    </inertial>
+  </link>
+  <link name="dummy_3a_up_10">
+    <inertial>
+      <origin xyz="3.274944120335022e-09 2.132423837508668e-10 4.897501071354782e-09" rpy="0.0 -0.0 -2.6727647100921956e-51" />
+      <mass value="0.004110250388446646" />
+      <inertia ixx="4.110250388460711e-08" iyy="4.110250388439027e-08" izz="4.110250388428185e-08" ixy="1.0842021724855025e-19" iyz="1.6263032587282567e-19" ixz="3.2526065174565133e-19" />
+    </inertial>
+  </link>
+  <link name="dummy_3a_up_15">
+    <inertial>
+      <origin xyz="3.274944191389295e-09 2.1324233046016163e-10 4.897500716083414e-09" rpy="0.0 -0.0 8.204360127339724e-77" />
+      <mass value="0.01387209506100743" />
+      <inertia ixx="3.121221388733761e-07" iyy="3.1212213887164126e-07" izz="3.121221388729423e-07" ixy="-1.0842021724853127e-19" iyz="-2.1684043449710084e-19" ixz="4.33680868994234e-19" />
+    </inertial>
+  </link>
+  <link name="dummy_3b_up_10">
+    <inertial>
+      <origin xyz="3.286916445688348e-09 -2.0733052252808194e-09 4.886261706360529e-09" rpy="0.0 -0.0 -2.6727647100921956e-51" />
+      <mass value="0.004110250388446646" />
+      <inertia ixx="4.110250388439027e-08" iyy="4.110250388482395e-08" izz="4.110250388460711e-08" ixy="-1.0842021724855064e-19" iyz="5.421010862427522e-20" ixz="-6.948675075415371e-45" />
+    </inertial>
+  </link>
+  <link name="dummy_3b_up_15">
+    <inertial>
+      <origin xyz="3.2869161969983908e-09 -2.0733051542265458e-09 -2.3727869660206126e-08" rpy="0.0 -0.0 -2.2669942457122917e-77" />
+      <mass value="0.01387209506100743" />
+      <inertia ixx="3.121221388751108e-07" iyy="3.1212213887424345e-07" izz="3.1212213887380977e-07" ixy="-3.2526065174565696e-19" iyz="-2.168404344971009e-19" ixz="-1.3010426069826215e-18" />
+    </inertial>
+  </link>
+  <link name="dummy_3a_down_10">
+    <inertial>
+      <origin xyz="-7.331596130200068e-10 1.8335636498001407e-09 1.1115288001128932e-09" rpy="3.009265538105056e-36 -0.0 3.851859888774472e-34" />
+      <mass value="0.004110250388446646" />
+      <inertia ixx="4.1102503884466064e-08" iyy="4.1102503884452935e-08" izz="4.1102503884461405e-08" ixy="-4.2342590256136066e-22" iyz="-1.058793425294766e-22" ixz="8.4703294725430015e-22" />
+    </inertial>
+  </link>
+  <link name="dummy_3a_down_15">
+    <inertial>
+      <origin xyz="-7.331595952564385e-10 1.8335636364774643e-09 1.1115288045537852e-09" rpy="0.0 -0.0 9.930576275746685e-35" />
+      <mass value="0.01387209506100743" />
+      <inertia ixx="3.12122138872667e-07" iyy="3.1212213887264425e-07" izz="3.1212213887267813e-07" ixy="-6.776775413329735e-21" iyz="-1.2700079752797759e-21" ixz="-3.3870488978138518e-21" />
+    </inertial>
+  </link>
+  <link name="dummy_3b_down_10">
+    <inertial>
+      <origin xyz="-1.4372280277008543e-09 -4.727436904161664e-09 -3.332335205552539e-09" rpy="0.0 -0.0 -1.0546737122534946e-56" />
+      <mass value="0.004110250388446646" />
+      <inertia ixx="4.110250388447158e-08" iyy="4.110250388446608e-08" izz="4.110250388446821e-08" ixy="-1.8438944562920453e-26" iyz="-4.235164649233565e-22" ixz="-2.1177606218317755e-22" />
+    </inertial>
+  </link>
+  <link name="dummy_3b_down_15">
+    <inertial>
+      <origin xyz="-1.4372280365826385e-09 -4.727436930807016e-09 -3.3323352144343234e-09" rpy="0.0 -0.0 0.0" />
+      <mass value="0.01387209506100743" />
+      <inertia ixx="3.121221388726578e-07" iyy="3.121221388726654e-07" izz="3.1212213887267813e-07" ixy="1.6940254447151162e-21" iyz="-2.7072280083726405e-25" ixz="1.2706171015816598e-21" />
+    </inertial>
+  </link>
+  <joint name="base_link_Slider-1" type="prismatic">
+    <origin xyz="-0.02 -0.37270373999999995 0.59355232" rpy="-2.3561944901900955 -0.0 0.0" />
+    <parent link="base_link" />
+    <child link="carriage_1" />
+    <axis xyz="0.0 2.249533892495492e-12 1.0000003094489522" />
+    <limit lower="0.0" upper="0.315" effort="1000000" velocity="1000000" />
+  </joint>
+  <joint name="base_link_Slider-2" type="prismatic">
+    <origin xyz="-0.31278427000000003 0.20369551000000002 0.59355232" rpy="-2.5776500122701833 0.5796397403401206 -2.808119481377187" />
+    <parent link="base_link" />
+    <child link="carriage_2" />
+    <axis xyz="3.5729098557535366e-07 4.471940616146419e-07 0.9999997498208049" />
+    <limit lower="0.0" upper="0.315" effort="1000000" velocity="1000000" />
+  </joint>
+  <joint name="base_link_Slider-3" type="prismatic">
+    <origin xyz="0.33278427 0.1690545 0.59355232" rpy="-2.577650012248706 -0.5796397403825978 2.808119481342414" />
+    <parent link="base_link" />
+    <child link="carriage_3" />
+    <axis xyz="-3.573424363634281e-07 4.4719649300306585e-07 0.9999997498208049" />
+    <limit lower="0.0" upper="0.315" effort="1000000" velocity="1000000" />
+  </joint>
+  <joint name="carriage_1_Revolute-16" type="continuous">
+    <origin xyz="-0.020499999999999997 0.05793580416714459 0.0526459100525679" rpy="2.3561944901900955 -5.77136990535116e-28 -5.771369905325194e-28" />
+    <parent link="carriage_1" />
+    <child link="dummy_1a_up_10" />
+    <axis xyz="1.0 8.161949623693832e-28 0.0" />
+  </joint>
+  <joint name="dummy_1a_up_15_Revolute-17" type="continuous">
+    <origin xyz="-0.040499999994071376 -0.37830744626844487 0.5172224262696539" rpy="0.0028969173190529084 -0.001817327046868726 1.707155735228321e-11" />
+    <parent link="dummy_1a_up_15" />
+    <child link="dummy_1a_up_10" />
+    <axis xyz="-2.188428203844101e-22 0.999996 -0.002897" />
+  </joint>
+  <joint name="dummy_1a_up_15_Revolute-18" type="continuous">
+    <origin xyz="-0.040499999994071376 -0.37830744626844487 0.5172224262696539" rpy="0.0028969173190529084 -0.001817327046868726 1.707155735228321e-11" />
+    <parent link="dummy_1a_up_15" />
+    <child link="rod_1a" />
+    <axis xyz="0.0018169999999999998 0.0028970000000000003 0.999994" />
+  </joint>
+  <joint name="rod_1a_Revolute-19" type="continuous">
+    <origin xyz="-0.0021426999999999996 0.32986240000000006 -0.5011848" rpy="-4.336808689942018e-19 -2.168404344971009e-19 4.480804290975249e-19" />
+    <parent link="rod_1a" />
+    <child link="dummy_1a_down_15" />
+    <axis xyz="0.999991 0.0037180000000000013 -0.0018280000000000004" />
+  </joint>
+  <joint name="dummy_1a_down_15_Revolute-20" type="continuous">
+    <origin xyz="0.0 0.0 2.220446049250313e-18" rpy="2.117582368135751e-22 -0.0 -4.10708409022379e-19" />
+    <parent link="dummy_1a_down_15" />
+    <child link="dummy_1a_down_10" />
+    <axis xyz="-0.003718 0.9999930000000002 -5.293918862647935e-23" />
+  </joint>
+  <joint name="dummy_1a_down_10_Revolute-21" type="continuous">
+    <origin xyz="0.0 0.0 0.0" rpy="-2.1175823681357504e-22 -1.9849380356223833e-41 -9.373604849996257e-20" />
+    <parent link="dummy_1a_down_10" />
+    <child link="moving_platform" />
+    <axis xyz="0.0 0.0 1.0" />
+  </joint>
+  <joint name="carriage_1_Revolute-22" type="continuous">
+    <origin xyz="0.0605 0.05793580416714459 0.0526459100525679" rpy="2.3561944901900955 -5.77136990535116e-28 -5.771369905325194e-28" />
+    <parent link="carriage_1" />
+    <child link="dummy_1b_up_10" />
+    <axis xyz="1.0 8.161949623693832e-28 0.0" />
+  </joint>
+  <joint name="dummy_1b_up_10_Revolute-23" type="continuous">
+    <origin xyz="0.0 0.0 0.0" rpy="4.336808689942019e-19 -0.0 -4.880288227881767e-28" />
+    <parent link="dummy_1b_up_10" />
+    <child link="dummy_1b_up_15" />
+    <axis xyz="3.281648239073946e-28 0.9999959999999999 -0.002893" />
+  </joint>
+  <joint name="dummy_1b_up_15_Revolute-24" type="continuous">
+    <origin xyz="0.0 0.0 -7.105427357601002e-17" rpy="-1.925929944387236e-34 -1.0842021724855044e-19 -3.281661365249212e-28" />
+    <parent link="dummy_1b_up_15" />
+    <child link="rod_1b" />
+    <axis xyz="0.0009420000000000001 0.002893000000000001 0.999995" />
+  </joint>
+  <joint name="rod_1b_Revolute-25" type="continuous">
+    <origin xyz="-0.0021426999999999996 0.32986242999999993 -0.50118478" rpy="-4.336808689942017e-19 1.0842021724855044e-19 -5.33207240296582e-19" />
+    <parent link="rod_1b" />
+    <child link="dummy_1b_down_15" />
+    <axis xyz="0.999987 0.005042 -0.0009570000000000001" />
+  </joint>
+  <joint name="dummy_1b_down_15_Revolute-26" type="continuous">
+    <origin xyz="0.0 0.0 0.0" rpy="-5.823351512373316e-22 -1.0842021724855044e-19 1.0838576517603761e-18" />
+    <parent link="dummy_1b_down_15" />
+    <child link="dummy_1b_down_10" />
+    <axis xyz="-0.005041999999999999 0.999987 -1.231437674541983e-22" />
+  </joint>
+  <joint name="dummy_1b_down_10_Revolute-27" type="continuous">
+    <origin xyz="-4.440892098500626e-18 0.0 0.0" rpy="5.823351512373315e-22 1.0842021724855047e-19 1.4153414775940448e-20" />
+    <parent link="dummy_1b_down_10" />
+    <child link="moving_platform" />
+    <axis xyz="0.0 0.0 1.0" />
+  </joint>
+  <joint name="carriage_2_Revolute-28" type="continuous">
+    <origin xyz="0.0319115338001253 0.052521055342867856 0.05126441162565186" rpy="-2.6779450446136956 -0.6590580357889348 -3.141592653589793" />
+    <parent link="carriage_2" />
+    <child link="dummy_2a_up_10" />
+    <axis xyz="1.0 -4.311386207763345e-27 0.0" />
+  </joint>
+  <joint name="dummy_2a_up_10_Revolute-29" type="continuous">
+    <origin xyz="0.0 0.0 0.0" rpy="-5.169878828456423e-26 -2.8917762738904065e-52 -5.593508803288157e-27" />
+    <parent link="dummy_2a_up_10" />
+    <child link="dummy_2a_up_15" />
+    <axis xyz="-1.272271051115844e-26 0.999997 0.002456" />
+  </joint>
+  <joint name="dummy_2a_up_15_Revolute-30" type="continuous">
+    <origin xyz="0.0 0.0 0.0" rpy="0.0 -0.0 -1.6940531717599213e-21" />
+    <parent link="dummy_2a_up_15" />
+    <child link="rod_2a" />
+    <axis xyz="0.005345 -0.002456 0.999983" />
+  </joint>
+  <joint name="carriage_2_Revolute-31" type="continuous">
+    <origin xyz="0.08314043252199373 -0.010221276917800814 0.05126441243720677" rpy="-2.6779450446136956 -0.6590580357889348 -3.141592653589793" />
+    <parent link="carriage_2" />
+    <child link="dummy_2b_up_10" />
+    <axis xyz="1.0 -4.311386207763345e-27 0.0" />
+  </joint>
+  <joint name="dummy_2b_up_10_Revolute-32" type="continuous">
+    <origin xyz="0.0 0.0 0.0" rpy="-5.169878828456423e-26 9.741213176154737e-52 1.8842246596837905e-26" />
+    <parent link="dummy_2b_up_10" />
+    <child link="dummy_2b_up_15" />
+    <axis xyz="1.171280759960733e-26 0.999983 0.005808" />
+  </joint>
+  <joint name="dummy_2b_up_15_Revolute-33" type="continuous">
+    <origin xyz="0.0 0.0 0.0" rpy="-8.673617379884037e-19 -4.336808689942018e-19 -1.1713006720721583e-26" />
+    <parent link="dummy_2b_up_15" />
+    <child link="rod_2b" />
+    <axis xyz="0.0033900000000000002 -0.005808000000000001 0.9999769999999999" />
+  </joint>
+  <joint name="rod_2a_Revolute-34" type="continuous">
+    <origin xyz="0.28403038 -0.16480398000000002 -0.50216171" rpy="4.336808689942018e-19 -0.0 2.3208702754767834e-19" />
+    <parent link="rod_2a" />
+    <child link="dummy_2a_down_15" />
+    <axis xyz="0.9999849999999999 -0.001309 -0.005348" />
+  </joint>
+  <joint name="dummy_2a_down_15_Revolute-35" type="continuous">
+    <origin xyz="0.0 0.0 0.0" rpy="-4.332573525205747e-19 -8.673617379884034e-19 -3.1675433991646227e-19" />
+    <parent link="dummy_2a_down_15" />
+    <child link="dummy_2a_down_10" />
+    <axis xyz="0.001309 0.9999990000000002 -8.177394774438128e-22" />
+  </joint>
+  <joint name="dummy_2a_down_10_Revolute-36" type="continuous">
+    <origin xyz="0.0 0.0 0.0" rpy="-4.764560328305439e-22 8.673087984292002e-19 3.383907985392577e-20" />
+    <parent link="dummy_2a_down_10" />
+    <child link="moving_platform" />
+    <axis xyz="5.293955920339377e-23 -5.293955920339377e-23 1.0" />
+  </joint>
+  <joint name="rod_2b_Revolute-37" type="continuous">
+    <origin xyz="0.28403041 -0.16480400000000003 -0.5021616900000001" rpy="-1.925929944387236e-34 8.673617379884037e-19 1.2942663434045711e-18" />
+    <parent link="rod_2b" />
+    <child link="dummy_2b_down_15" />
+    <axis xyz="0.9999679999999999 -0.007174999999999999 -0.0034319999999999997" />
+  </joint>
+  <joint name="dummy_2b_down_15_Revolute-38" type="continuous">
+    <origin xyz="-8.881784197001253e-18 0.0 -2.220446049250313e-18" rpy="8.70908688455031e-19 9.62964972193618e-35 -1.4137207364342727e-18" />
+    <parent link="dummy_2b_down_15" />
+    <child link="dummy_2b_down_10" />
+    <axis xyz="0.007174999999999999 0.999974 4.7527439010538864e-21" />
+  </joint>
+  <joint name="dummy_2b_down_10_Revolute-39" type="continuous">
+    <origin xyz="0.0 0.0 0.0" rpy="-3.5998900258307764e-21 -4.337338085534052e-19 6.446255778405164e-19" />
+    <parent link="dummy_2b_down_10" />
+    <child link="moving_platform" />
+    <axis xyz="5.293955920339377e-23 -5.293955920339377e-23 1.0" />
+  </joint>
+  <joint name="carriage_3_Revolute-40" type="continuous">
+    <origin xyz="-0.05784221214539757 0.020762584350479986 0.05334698610711407" rpy="-2.6779450446106203 0.6590580358403857 3.141592653589793" />
+    <parent link="carriage_3" />
+    <child link="dummy_3a_up_10" />
+    <axis xyz="1.0 2.016491176306608e-26 5.169878828456423e-26" />
+  </joint>
+  <joint name="dummy_3a_up_10_Revolute-41" type="continuous">
+    <origin xyz="0.0 0.0 0.0" rpy="-5.169878828456423e-26 -1.0339757656912846e-25 5.547646219447526e-26" />
+    <parent link="dummy_3a_up_10" />
+    <child link="dummy_3a_up_15" />
+    <axis xyz="3.0103811830428215e-26 0.9999349999999999 -0.011418999999999999" />
+  </joint>
+  <joint name="dummy_3a_up_15_Revolute-42" type="continuous">
+    <origin xyz="0.0 -1.7763568394002505e-17 -7.105427357601002e-17" rpy="7.006508191164552e-46 5.169878828456423e-26 -2.7105085008293155e-20" />
+    <parent link="dummy_3a_up_15" />
+    <child link="rod_3a" />
+    <axis xyz="-0.007957 0.011418999999999999 0.999903" />
+  </joint>
+  <joint name="carriage_3_Revolute-43" type="continuous">
+    <origin xyz="-0.006613313423411018 0.08350491661105218 0.053346985298042354" rpy="-2.6779450446106203 0.6590580358403857 3.141592653589793" />
+    <parent link="carriage_3" />
+    <child link="dummy_3b_up_10" />
+    <axis xyz="1.0 2.016491176306608e-26 5.169878828456423e-26" />
+  </joint>
+  <joint name="dummy_3b_up_10_Revolute-44" type="continuous">
+    <origin xyz="0.0 0.0 0.0" rpy="-5.169878828456423e-26 -1.0339757656912846e-25 2.9021222876983404e-26" />
+    <parent link="dummy_3b_up_10" />
+    <child link="dummy_3b_up_15" />
+    <axis xyz="4.491294265923871e-27 0.999988 0.004844" />
+  </joint>
+  <joint name="dummy_3b_up_15_Revolute-45" type="continuous">
+    <origin xyz="0.0 0.0 -2.0000000020559128e-08" rpy="8.75800055667147e-47 5.169878828456423e-26 -4.2409162264681595e-27" />
+    <parent link="dummy_3b_up_15" />
+    <child link="rod_3b" />
+    <axis xyz="0.0011919999999999997 -0.004843999999999999 0.999988" />
+  </joint>
+  <joint name="rod_3a_Revolute-46" type="continuous">
+    <origin xyz="-0.28704053 -0.16406765000000004 -0.50068906" rpy="3.469446951953614e-18 -1.7347234759768075e-18 -8.131516293641286e-19" />
+    <parent link="rod_3a" />
+    <child link="dummy_3a_down_15" />
+    <axis xyz="0.9996479999999999 -0.025228 0.008243000000000002" />
+  </joint>
+  <joint name="dummy_3a_down_15_Revolute-47" type="continuous">
+    <origin xyz="0.0 0.0 0.0" rpy="-3.4549944522910877e-18 1.734723475976807e-18 3.676832712049234e-18" />
+    <parent link="dummy_3a_down_15" />
+    <child link="dummy_3a_down_10" />
+    <axis xyz="0.025229 0.9996819999999998 -1.9898944383261226e-20" />
+  </joint>
+  <joint name="dummy_3a_down_10_Revolute-48" type="continuous">
+    <origin xyz="-8.881784197001253e-18 0.0 -2.220446049250313e-18" rpy="-1.4452499662526497e-20 -5.606172184939903e-38 -3.879032911847075e-18" />
+    <parent link="dummy_3a_down_10" />
+    <child link="moving_platform" />
+    <axis xyz="0.0 0.0 1.0" />
+  </joint>
+  <joint name="rod_3b_Revolute-49" type="continuous">
+    <origin xyz="-0.28703388 -0.16407923 -0.50068908" rpy="-8.673617379884035e-19 -2.168404344971009e-19 -6.522153693858113e-20" />
+    <parent link="rod_3b" />
+    <child link="dummy_3b_down_15" />
+    <axis xyz="0.999995 0.002953 -0.001178" />
+  </joint>
+  <joint name="dummy_3b_down_15_Revolute-50" type="continuous">
+    <origin xyz="0.0 0.0 0.0" rpy="8.67573496225217e-19 4.336808689942018e-19 -1.5908275502073887e-19" />
+    <parent link="dummy_3b_down_15" />
+    <child link="dummy_3b_down_10" />
+    <axis xyz="-0.0029530000000000003 0.999996 6.403298030699389e-22" />
+  </joint>
+  <joint name="dummy_3b_down_10_Revolute-51" type="continuous">
+    <origin xyz="0.0 0.0 0.0" rpy="-2.1175823681357501e-22 -2.1684043449710084e-19 2.9670998882206347e-19" />
+    <parent link="dummy_3b_down_10" />
+    <child link="moving_platform" />
+    <axis xyz="0.0 0.0 1.0" />
+  </joint>
+</robot>

@@ -1,0 +1,222 @@
+{
+ "file": "Igus_DLE_DR_0001_AAS_Template_v0.1_snapshot.json",
+ "aas_id": "urn:physical-ai:aas:igus:dle-dr-0001:testbed:v0.1",
+ "display": "이구스 DLE-DR-0001 델타로봇 AAS",
+ "asset_id": "urn:physical-ai:asset:igus:dle-dr-0001:testbed",
+ "identification": {
+  "ManufacturerName": "igus",
+  "ProductDesignation": "DLE-DR-0001",
+  "AssetType": "DeltaRobot",
+  "InstallationLocation": "CAMTIC Physical AI Testbed"
+ },
+ "technical": {
+  "NumberOfAxes": "3",
+  "Payload": "5.0",
+  "Reach": "360.0",
+  "Repeatability": "0.5"
+ },
+ "source_interface": {
+  "PhysicalInterface": "Ethernet",
+  "ApplicationProtocol": "PLC Modbus TCP. 로봇 REST가 아니다.",
+  "EdgeRole": "PLC holding 을 읽어 Robot-Delta 클러스터로 변환",
+  "Endpoint": "192.168.1.120 unit 2 port 502, holding 1024-1033 read, 1030-1031 write",
+  "PlcRole": "Robot02_Delta"
+ },
+ "historical": {
+  "CurrentValuePolicy": "AAS_PROPERTY_LATEST_VALUE_ONLY",
+  "HistoricalStorage": "TSDB",
+  "OperationalEventStorage": "EventDB",
+  "EdgeBuffering": "true",
+  "TimestampPolicy": "SOURCE_TIMESTAMP_IF_AVAILABLE_ELSE_EDGE_RECEIVE_TIMESTAMP",
+  "QualityPolicy": "OPCUA_STATUSCODE",
+  "ClockSynchronization": "NTP_OR_PTP_TBD",
+  "PathTrajectorySamplingRange": "10-100 ms"
+ },
+ "mappings": 9,
+ "signals": {
+  "RobotKinematicState/AxisAcceleration": {
+   "aas_value_type": "xs:double",
+   "name": "축 가속도",
+   "definition": "Igus_DLE_DR_0001 원천 데이터의 실제 스칼라/벡터 구조와 물리단위를 확인 후 확정",
+   "mapping": "MapAxisAcceleration",
+   "unit": "TBD",
+   "sampling": "FIXED_RATE",
+   "raw_source": "TBD",
+   "notes": [
+    "unit_tbd"
+   ]
+  },
+  "RobotKinematicState/JointPosition/J1": {
+   "aas_value_type": "xs:double",
+   "name": "관절 위치",
+   "definition": "테스트베드 클러스터 이름 J13.",
+   "mapping": "MapJointPosition",
+   "unit": "TBD",
+   "sampling": "FIXED_RATE",
+   "raw_source": "LabVIEW Robot-Delta J13 J14 J15 Position. DeltaRAWdata 열 1, I32, scale 1. 테스트베드 AAS 축 이름은 J1 J2 J3 이고 클러스터 이름은 J13 J14 J15 다.",
+   "notes": [
+    "unit_tbd"
+   ]
+  },
+  "RobotKinematicState/JointPosition/J2": {
+   "aas_value_type": "xs:double",
+   "name": "관절 위치",
+   "definition": "테스트베드 클러스터 이름 J14.",
+   "mapping": "MapJointPosition",
+   "unit": "TBD",
+   "sampling": "FIXED_RATE",
+   "raw_source": "LabVIEW Robot-Delta J13 J14 J15 Position. DeltaRAWdata 열 1, I32, scale 1. 테스트베드 AAS 축 이름은 J1 J2 J3 이고 클러스터 이름은 J13 J14 J15 다.",
+   "notes": [
+    "unit_tbd"
+   ]
+  },
+  "RobotKinematicState/JointPosition/J3": {
+   "aas_value_type": "xs:double",
+   "name": "관절 위치",
+   "definition": "테스트베드 클러스터 이름 J15.",
+   "mapping": "MapJointPosition",
+   "unit": "TBD",
+   "sampling": "FIXED_RATE",
+   "raw_source": "LabVIEW Robot-Delta J13 J14 J15 Position. DeltaRAWdata 열 1, I32, scale 1. 테스트베드 AAS 축 이름은 J1 J2 J3 이고 클러스터 이름은 J13 J14 J15 다.",
+   "notes": [
+    "unit_tbd"
+   ]
+  },
+  "RobotKinematicState/JointSpeed/J1": {
+   "aas_value_type": "xs:double",
+   "name": "관절 속도",
+   "definition": "Igus_DLE_DR_0001 1번 관절 각속도",
+   "mapping": "MapJointSpeed",
+   "unit": "TBD",
+   "sampling": "FIXED_RATE",
+   "raw_source": "DeltaRAWdata 열 2, I32, scale 0.1. J13 J14 J15 Speed.",
+   "notes": [
+    "unit_tbd"
+   ]
+  },
+  "RobotKinematicState/JointSpeed/J2": {
+   "aas_value_type": "xs:double",
+   "name": "관절 속도",
+   "definition": "Igus_DLE_DR_0001 2번 관절 각속도",
+   "mapping": "MapJointSpeed",
+   "unit": "TBD",
+   "sampling": "FIXED_RATE",
+   "raw_source": "DeltaRAWdata 열 2, I32, scale 0.1. J13 J14 J15 Speed.",
+   "notes": [
+    "unit_tbd"
+   ]
+  },
+  "RobotKinematicState/JointSpeed/J3": {
+   "aas_value_type": "xs:double",
+   "name": "관절 속도",
+   "definition": "Igus_DLE_DR_0001 3번 관절 각속도",
+   "mapping": "MapJointSpeed",
+   "unit": "TBD",
+   "sampling": "FIXED_RATE",
+   "raw_source": "DeltaRAWdata 열 2, I32, scale 0.1. J13 J14 J15 Speed.",
+   "notes": [
+    "unit_tbd"
+   ]
+  },
+  "RobotKinematicState/TCPPosition/X": {
+   "aas_value_type": "xs:double",
+   "name": "TCP X 위치",
+   "definition": "Tool Center Point의 X축 위치"
+  },
+  "RobotKinematicState/TCPPosition/X..Z": {
+   "mapping": "MapTCPPosition",
+   "name": "TCP 위치",
+   "unit": "TBD",
+   "aas_value_type": "xs:double",
+   "sampling": "FIXED_RATE",
+   "raw_source": "DeltaRAWdata 열 4, I32 에 1000을 곱해 X Y Z. 단위는 미확인.",
+   "notes": [
+    "unit_tbd"
+   ]
+  },
+  "RobotKinematicState/TCPPosition/Y": {
+   "aas_value_type": "xs:double",
+   "name": "TCP Y 위치",
+   "definition": "Tool Center Point의 Y축 위치"
+  },
+  "RobotKinematicState/TCPPosition/Z": {
+   "aas_value_type": "xs:double",
+   "name": "TCP Z 위치",
+   "definition": "Tool Center Point의 Z축 위치"
+  },
+  "RobotKinematicState/TCPSpeed": {
+   "aas_value_type": "xs:double",
+   "name": "TCP 속도",
+   "definition": "TCP의 현재 속도",
+   "mapping": "MapTCPSpeed",
+   "unit": "mm/s",
+   "sampling": "FIXED_RATE",
+   "raw_source": "TBD"
+  },
+  "RobotKinematicState/ToolPoseTCPOffset/*": {
+   "mapping": "MapToolPose",
+   "name": "툴 포즈/TCP 오프셋",
+   "unit": "mm, deg",
+   "aas_value_type": "xs:double",
+   "sampling": "FIXED_RATE",
+   "raw_source": "TBD"
+  },
+  "RobotKinematicState/ToolPoseTCPOffset/Orientation/Component1": {
+   "aas_value_type": "xs:double",
+   "name": "자세 오프셋 성분 1",
+   "definition": "자세 표현방식은 Igus_DLE_DR_0001 원천 인터페이스 확인 후 확정"
+  },
+  "RobotKinematicState/ToolPoseTCPOffset/Orientation/Component2": {
+   "aas_value_type": "xs:double",
+   "name": "자세 오프셋 성분 2",
+   "definition": "자세 표현방식은 Igus_DLE_DR_0001 원천 인터페이스 확인 후 확정"
+  },
+  "RobotKinematicState/ToolPoseTCPOffset/Orientation/Component3": {
+   "aas_value_type": "xs:double",
+   "name": "자세 오프셋 성분 3",
+   "definition": "자세 표현방식은 Igus_DLE_DR_0001 원천 인터페이스 확인 후 확정"
+  },
+  "RobotKinematicState/ToolPoseTCPOffset/Position/X": {
+   "aas_value_type": "xs:double",
+   "name": "X 위치 오프셋",
+   "definition": "툴/TCP 위치 오프셋"
+  },
+  "RobotKinematicState/ToolPoseTCPOffset/Position/Y": {
+   "aas_value_type": "xs:double",
+   "name": "Y 위치 오프셋",
+   "definition": "툴/TCP 위치 오프셋"
+  },
+  "RobotKinematicState/ToolPoseTCPOffset/Position/Z": {
+   "aas_value_type": "xs:double",
+   "name": "Z 위치 오프셋",
+   "definition": "툴/TCP 위치 오프셋"
+  },
+  "RobotOperationalState/ProgramTaskState": {
+   "aas_value_type": "xs:string",
+   "name": "프로그램/작업 상태",
+   "definition": "현재 로봇 프로그램 또는 작업 상태",
+   "mapping": "MapProgramTaskState",
+   "unit": "-",
+   "sampling": "CHANGE_BASED",
+   "raw_source": "TBD"
+  },
+  "RobotOperationalState/RobotMode": {
+   "aas_value_type": "xs:string",
+   "name": "로봇 모드",
+   "definition": "현재 로봇 운전 모드",
+   "mapping": "MapRobotMode",
+   "unit": "-",
+   "sampling": "CHANGE_BASED",
+   "raw_source": "TBD"
+  },
+  "RobotOperationalState/SystemStatus": {
+   "aas_value_type": "xs:string",
+   "name": "시스템 상태",
+   "definition": "현재 시스템 상태. 실제 원천 인터페이스의 상태 비트 구조 확인 후 확장 가능",
+   "mapping": "MapSystemStatus",
+   "unit": "-",
+   "sampling": "CHANGE_BASED",
+   "raw_source": "TBD"
+  }
+ }
+}

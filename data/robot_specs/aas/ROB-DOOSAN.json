@@ -1,0 +1,284 @@
+{
+ "file": "Doosan_M1509_AAS_Template_v0.3_snapshot.json",
+ "aas_id": "urn:physical-ai:aas:doosan:m1509:T1Z5B7:v0.3",
+ "display": "두산 M1509 협동로봇 AAS",
+ "asset_id": "urn:physical-ai:asset:doosan:m1509:T1Z5B7",
+ "identification": {
+  "ManufacturerName": "Doosan Robotics",
+  "ProductDesignation": "M1509",
+  "AssetType": "CollaborativeRobot",
+  "SerialNumber": "T1Z5B7",
+  "InstallationLocation": "CAMTIC Physical AI Testbed",
+  "ControllerModel": "CS-01"
+ },
+ "technical": {
+  "NumberOfAxes": "6",
+  "Payload": "15.0",
+  "Reach": "900.0",
+  "Repeatability": "0.03"
+ },
+ "source_interface": {
+  "PhysicalInterface": "Ethernet",
+  "ApplicationProtocol": "Modbus TCP slave",
+  "EdgeRole": "Holding register 수집 후 AAS 매핑",
+  "Endpoint": "192.168.1.100:502",
+  "PlcRole": "Robot01_Doosan"
+ },
+ "historical": {
+  "CurrentValuePolicy": "AAS_PROPERTY_LATEST_VALUE_ONLY",
+  "HistoricalStorage": "TSDB",
+  "OperationalEventStorage": "EventDB",
+  "EdgeBuffering": "true",
+  "TimestampPolicy": "SOURCE_TIMESTAMP_IF_AVAILABLE_ELSE_EDGE_RECEIVE_TIMESTAMP",
+  "QualityPolicy": "OPCUA_STATUSCODE",
+  "ClockSynchronization": "NTP_OR_PTP_TBD",
+  "PathTrajectorySamplingRange": "10-100 ms"
+ },
+ "mappings": 10,
+ "signals": {
+  "RobotKinematicState/AxisAcceleration": {
+   "aas_value_type": "xs:double",
+   "name": "축 가속도",
+   "definition": "Doosan_M1509 원천 데이터의 실제 스칼라/벡터 구조와 물리단위를 확인 후 확정",
+   "mapping": "MapAxisAcceleration",
+   "unit": "TBD",
+   "sampling": "FIXED_RATE",
+   "raw_source": "TBD",
+   "notes": [
+    "unit_tbd"
+   ]
+  },
+  "RobotKinematicState/JointPosition/J1": {
+   "aas_value_type": "xs:double",
+   "name": "관절 위치",
+   "definition": "Doosan_M1509 1번 관절 위치",
+   "mapping": "MapJointPosition",
+   "unit": "deg",
+   "sampling": "FIXED_RATE",
+   "raw_source": "Modbus holding 270-275, i16, scale 0.1. 두산 슬레이브 관절위치와 테스트베드 m1509_memory_map.json 이 같다."
+  },
+  "RobotKinematicState/JointPosition/J2": {
+   "aas_value_type": "xs:double",
+   "name": "관절 위치",
+   "definition": "Doosan_M1509 2번 관절 위치",
+   "mapping": "MapJointPosition",
+   "unit": "deg",
+   "sampling": "FIXED_RATE",
+   "raw_source": "Modbus holding 270-275, i16, scale 0.1. 두산 슬레이브 관절위치와 테스트베드 m1509_memory_map.json 이 같다."
+  },
+  "RobotKinematicState/JointPosition/J3": {
+   "aas_value_type": "xs:double",
+   "name": "관절 위치",
+   "definition": "Doosan_M1509 3번 관절 위치",
+   "mapping": "MapJointPosition",
+   "unit": "deg",
+   "sampling": "FIXED_RATE",
+   "raw_source": "Modbus holding 270-275, i16, scale 0.1. 두산 슬레이브 관절위치와 테스트베드 m1509_memory_map.json 이 같다."
+  },
+  "RobotKinematicState/JointPosition/J4": {
+   "aas_value_type": "xs:double",
+   "name": "관절 위치",
+   "definition": "Doosan_M1509 4번 관절 위치",
+   "mapping": "MapJointPosition",
+   "unit": "deg",
+   "sampling": "FIXED_RATE",
+   "raw_source": "Modbus holding 270-275, i16, scale 0.1. 두산 슬레이브 관절위치와 테스트베드 m1509_memory_map.json 이 같다."
+  },
+  "RobotKinematicState/JointPosition/J5": {
+   "aas_value_type": "xs:double",
+   "name": "관절 위치",
+   "definition": "Doosan_M1509 5번 관절 위치",
+   "mapping": "MapJointPosition",
+   "unit": "deg",
+   "sampling": "FIXED_RATE",
+   "raw_source": "Modbus holding 270-275, i16, scale 0.1. 두산 슬레이브 관절위치와 테스트베드 m1509_memory_map.json 이 같다."
+  },
+  "RobotKinematicState/JointPosition/J6": {
+   "aas_value_type": "xs:double",
+   "name": "관절 위치",
+   "definition": "Doosan_M1509 6번 관절 위치",
+   "mapping": "MapJointPosition",
+   "unit": "deg",
+   "sampling": "FIXED_RATE",
+   "raw_source": "Modbus holding 270-275, i16, scale 0.1. 두산 슬레이브 관절위치와 테스트베드 m1509_memory_map.json 이 같다."
+  },
+  "RobotKinematicState/JointSpeed/J1": {
+   "aas_value_type": "xs:double",
+   "name": "관절 속도",
+   "definition": "Doosan_M1509 1번 관절 각속도",
+   "mapping": "MapJointSpeed",
+   "unit": "deg/s",
+   "sampling": "FIXED_RATE",
+   "raw_source": "Modbus holding 280-285, i16, scale 0.1. m1509_memory_map.json."
+  },
+  "RobotKinematicState/JointSpeed/J2": {
+   "aas_value_type": "xs:double",
+   "name": "관절 속도",
+   "definition": "Doosan_M1509 2번 관절 각속도",
+   "mapping": "MapJointSpeed",
+   "unit": "deg/s",
+   "sampling": "FIXED_RATE",
+   "raw_source": "Modbus holding 280-285, i16, scale 0.1. m1509_memory_map.json."
+  },
+  "RobotKinematicState/JointSpeed/J3": {
+   "aas_value_type": "xs:double",
+   "name": "관절 속도",
+   "definition": "Doosan_M1509 3번 관절 각속도",
+   "mapping": "MapJointSpeed",
+   "unit": "deg/s",
+   "sampling": "FIXED_RATE",
+   "raw_source": "Modbus holding 280-285, i16, scale 0.1. m1509_memory_map.json."
+  },
+  "RobotKinematicState/JointSpeed/J4": {
+   "aas_value_type": "xs:double",
+   "name": "관절 속도",
+   "definition": "Doosan_M1509 4번 관절 각속도",
+   "mapping": "MapJointSpeed",
+   "unit": "deg/s",
+   "sampling": "FIXED_RATE",
+   "raw_source": "Modbus holding 280-285, i16, scale 0.1. m1509_memory_map.json."
+  },
+  "RobotKinematicState/JointSpeed/J5": {
+   "aas_value_type": "xs:double",
+   "name": "관절 속도",
+   "definition": "Doosan_M1509 5번 관절 각속도",
+   "mapping": "MapJointSpeed",
+   "unit": "deg/s",
+   "sampling": "FIXED_RATE",
+   "raw_source": "Modbus holding 280-285, i16, scale 0.1. m1509_memory_map.json."
+  },
+  "RobotKinematicState/JointSpeed/J6": {
+   "aas_value_type": "xs:double",
+   "name": "관절 속도",
+   "definition": "Doosan_M1509 6번 관절 각속도",
+   "mapping": "MapJointSpeed",
+   "unit": "deg/s",
+   "sampling": "FIXED_RATE",
+   "raw_source": "Modbus holding 280-285, i16, scale 0.1. m1509_memory_map.json."
+  },
+  "RobotKinematicState/TCPOrientation/Component1": {
+   "aas_value_type": "xs:double",
+   "name": "TCP 자세",
+   "definition": "실제 Doosan_M1509 원천 인터페이스의 자세 표현(Rx/Ry/Rz, Roll/Pitch/Yaw, A/B/C 등)을 확인한 뒤 확정",
+   "mapping": "MapTCPOrientation",
+   "unit": "deg",
+   "sampling": "FIXED_RATE",
+   "raw_source": "Modbus holding 403-405, i16, scale 0.01. m1509_memory_map.json tcp_rx/ry/rz."
+  },
+  "RobotKinematicState/TCPOrientation/Component2": {
+   "aas_value_type": "xs:double",
+   "name": "TCP 자세",
+   "definition": "실제 Doosan_M1509 원천 인터페이스의 자세 표현(Rx/Ry/Rz, Roll/Pitch/Yaw, A/B/C 등)을 확인한 뒤 확정",
+   "mapping": "MapTCPOrientation",
+   "unit": "deg",
+   "sampling": "FIXED_RATE",
+   "raw_source": "Modbus holding 403-405, i16, scale 0.01. m1509_memory_map.json tcp_rx/ry/rz."
+  },
+  "RobotKinematicState/TCPOrientation/Component3": {
+   "aas_value_type": "xs:double",
+   "name": "TCP 자세",
+   "definition": "실제 Doosan_M1509 원천 인터페이스의 자세 표현(Rx/Ry/Rz, Roll/Pitch/Yaw, A/B/C 등)을 확인한 뒤 확정",
+   "mapping": "MapTCPOrientation",
+   "unit": "deg",
+   "sampling": "FIXED_RATE",
+   "raw_source": "Modbus holding 403-405, i16, scale 0.01. m1509_memory_map.json tcp_rx/ry/rz."
+  },
+  "RobotKinematicState/TCPPosition/X": {
+   "aas_value_type": "xs:double",
+   "name": "TCP X 위치",
+   "definition": "Tool Center Point의 X축 위치"
+  },
+  "RobotKinematicState/TCPPosition/X..Z": {
+   "mapping": "MapTCPPosition",
+   "name": "TCP 위치",
+   "unit": "mm",
+   "aas_value_type": "xs:double",
+   "sampling": "FIXED_RATE",
+   "raw_source": "Modbus holding 400-402, i16, scale 0.01. m1509_memory_map.json tcp_x/y/z."
+  },
+  "RobotKinematicState/TCPPosition/Y": {
+   "aas_value_type": "xs:double",
+   "name": "TCP Y 위치",
+   "definition": "Tool Center Point의 Y축 위치"
+  },
+  "RobotKinematicState/TCPPosition/Z": {
+   "aas_value_type": "xs:double",
+   "name": "TCP Z 위치",
+   "definition": "Tool Center Point의 Z축 위치"
+  },
+  "RobotKinematicState/TCPSpeed": {
+   "aas_value_type": "xs:double",
+   "name": "TCP 속도",
+   "definition": "TCP의 현재 속도",
+   "mapping": "MapTCPSpeed",
+   "unit": "mm/s",
+   "sampling": "FIXED_RATE",
+   "raw_source": "Modbus holding 410-412, i16, scale 0.01. tcp_vx/vy/vz. AAS 속성은 스칼라 하나라 벡터 대응은 아직이다."
+  },
+  "RobotKinematicState/ToolPoseTCPOffset/*": {
+   "mapping": "MapToolPose",
+   "name": "툴 포즈/TCP 오프셋",
+   "unit": "mm, deg",
+   "aas_value_type": "xs:double",
+   "sampling": "FIXED_RATE",
+   "raw_source": "TBD"
+  },
+  "RobotKinematicState/ToolPoseTCPOffset/Orientation/Component1": {
+   "aas_value_type": "xs:double",
+   "name": "자세 오프셋 성분 1",
+   "definition": "자세 표현방식은 Doosan_M1509 원천 인터페이스 확인 후 확정"
+  },
+  "RobotKinematicState/ToolPoseTCPOffset/Orientation/Component2": {
+   "aas_value_type": "xs:double",
+   "name": "자세 오프셋 성분 2",
+   "definition": "자세 표현방식은 Doosan_M1509 원천 인터페이스 확인 후 확정"
+  },
+  "RobotKinematicState/ToolPoseTCPOffset/Orientation/Component3": {
+   "aas_value_type": "xs:double",
+   "name": "자세 오프셋 성분 3",
+   "definition": "자세 표현방식은 Doosan_M1509 원천 인터페이스 확인 후 확정"
+  },
+  "RobotKinematicState/ToolPoseTCPOffset/Position/X": {
+   "aas_value_type": "xs:double",
+   "name": "X 위치 오프셋",
+   "definition": "툴/TCP 위치 오프셋"
+  },
+  "RobotKinematicState/ToolPoseTCPOffset/Position/Y": {
+   "aas_value_type": "xs:double",
+   "name": "Y 위치 오프셋",
+   "definition": "툴/TCP 위치 오프셋"
+  },
+  "RobotKinematicState/ToolPoseTCPOffset/Position/Z": {
+   "aas_value_type": "xs:double",
+   "name": "Z 위치 오프셋",
+   "definition": "툴/TCP 위치 오프셋"
+  },
+  "RobotOperationalState/ProgramTaskState": {
+   "aas_value_type": "xs:string",
+   "name": "프로그램/작업 상태",
+   "definition": "현재 로봇 프로그램 또는 작업 상태",
+   "mapping": "MapProgramTaskState",
+   "unit": "-",
+   "sampling": "CHANGE_BASED",
+   "raw_source": "TBD"
+  },
+  "RobotOperationalState/RobotMode": {
+   "aas_value_type": "xs:string",
+   "name": "로봇 모드",
+   "definition": "현재 로봇 운전 모드",
+   "mapping": "MapRobotMode",
+   "unit": "-",
+   "sampling": "CHANGE_BASED",
+   "raw_source": "TBD"
+  },
+  "RobotOperationalState/SystemStatus": {
+   "aas_value_type": "xs:string",
+   "name": "시스템 상태",
+   "definition": "현재 시스템 상태. 실제 원천 인터페이스의 상태 비트 구조 확인 후 확장 가능",
+   "mapping": "MapSystemStatus",
+   "unit": "-",
+   "sampling": "CHANGE_BASED",
+   "raw_source": "TBD"
+  }
+ }
+}

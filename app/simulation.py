@@ -19,6 +19,13 @@ from .documentation import (
 from .repository import AasxPackage, AasxRepository
 from .step_mesh import ensure_step_glb, is_step_name
 from .urdf import read_urdf, synthesize_urdf
+from .urdf_mesh import (
+    ensure_urdf_parts_glb,
+    parts_match_urdf,
+    resolve_robot_specs_meshes,
+    stls_from_bytes,
+    stls_from_directory,
+)
 from utils.log_setup import LogSetup
 
 logger = LogSetup.get_logger(__name__)
@@ -175,27 +182,115 @@ def ensure_step_on_disk(repository: AasxRepository, package: AasxPackage) -> Opt
     return repository.write_digital_twin_file(package.id, "step", filename, content)
 
 
-def ensure_package_mesh(repository: AasxRepository, package: AasxPackage) -> dict[str, Any]:
-    step_path = ensure_step_on_disk(repository, package)
-    if step_path is None:
-        return {"stepPath": None, "meshPath": None, "parts": [], "bytes": 0, "error": None}
+def _urdf_link_names(package: AasxPackage) -> set[str]:
+    urdf_file = _urdf_from_package(package)
+    if urdf_file is None:
+        return set()
     try:
-        info = ensure_step_glb(step_path)
+        parsed = read_urdf(urdf_file[1].decode("utf-8-sig"))
+    except Exception:
+        return set()
+    names: set[str] = set()
+    for joint in parsed.get("joints") or []:
+        for key in ("parent", "child"):
+            value = joint.get(key)
+            if value:
+                names.add(str(value))
+    for base in parsed.get("base_links") or []:
+        names.add(str(base))
+    return names
+
+
+def _collect_urdf_stls(repository: AasxRepository, package: AasxPackage) -> dict[str, bytes]:
+    attached = stls_from_bytes(read_extra_files(package, {".stl"}))
+    if attached:
+        return attached
+    mesh_dir = resolve_robot_specs_meshes(repository.layout.root, package.id)
+    if mesh_dir is not None:
+        return stls_from_directory(mesh_dir)
+    return {}
+
+
+def _ensure_urdf_mesh(repository: AasxRepository, package: AasxPackage) -> Optional[dict[str, Any]]:
+    stls = _collect_urdf_stls(repository, package)
+    if not stls:
+        return None
+    try:
+        info = ensure_urdf_parts_glb(repository.package_dir(package.id), stls)
     except Exception as exc:
-        logger.warning("STEP mesh conversion failed for %s: %s", package.id, exc)
-        return {
-            "stepPath": step_path,
-            "meshPath": None,
-            "parts": [],
-            "bytes": 0,
-            "error": f"STEP 메시 변환 실패: {exc}",
-        }
+        logger.warning("URDF STL mesh build failed for %s: %s", package.id, exc)
+        return {"path": None, "parts": [], "bytes": 0, "error": f"URDF 메시 생성 실패: {exc}"}
     return {
-        "stepPath": step_path,
-        "meshPath": info["path"],
+        "path": info["path"],
         "parts": info["parts"],
         "bytes": info["bytes"],
         "error": None,
+        "source": "urdf",
+    }
+
+
+def ensure_package_mesh(repository: AasxRepository, package: AasxPackage) -> dict[str, Any]:
+    """STEP 파트 이름이 URDF와 맞으면 STEP GLB, 아니면 URDF STL 파트 GLB를 쓴다."""
+    step_path = ensure_step_on_disk(repository, package)
+    step_info: Optional[dict[str, Any]] = None
+    step_error = None
+    if step_path is not None:
+        try:
+            converted = ensure_step_glb(step_path)
+            step_info = {
+                "path": converted["path"],
+                "parts": converted["parts"],
+                "bytes": converted["bytes"],
+                "source": "step",
+            }
+        except Exception as exc:
+            logger.warning("STEP mesh conversion failed for %s: %s", package.id, exc)
+            step_error = f"STEP 메시 변환 실패: {exc}"
+
+    urdf_links = _urdf_link_names(package)
+    step_ok = bool(
+        step_info
+        and step_info.get("path")
+        and (not urdf_links or parts_match_urdf(step_info.get("parts") or [], urdf_links))
+    )
+    if step_ok and step_info is not None:
+        return {
+            "stepPath": step_path,
+            "meshPath": step_info["path"],
+            "parts": step_info["parts"],
+            "bytes": step_info["bytes"],
+            "error": None,
+            "meshSource": "step",
+        }
+
+    urdf_info = _ensure_urdf_mesh(repository, package)
+    if urdf_info and urdf_info.get("path"):
+        return {
+            "stepPath": step_path,
+            "meshPath": urdf_info["path"],
+            "parts": urdf_info["parts"],
+            "bytes": urdf_info["bytes"],
+            "error": None,
+            "meshSource": "urdf",
+        }
+
+    if step_info and step_info.get("path"):
+        return {
+            "stepPath": step_path,
+            "meshPath": step_info["path"],
+            "parts": step_info["parts"],
+            "bytes": step_info["bytes"],
+            "error": None,
+            "meshSource": "step",
+        }
+
+    return {
+        "stepPath": step_path,
+        "meshPath": None,
+        "parts": [],
+        "bytes": 0,
+        "error": step_error or (urdf_info or {}).get("error"),
+        "meshSource": None,
     }
 
 
@@ -262,6 +357,15 @@ def resolve_kinematics(package: AasxPackage, parts: list[str]) -> dict[str, Any]
                 for item in parsed["joints"]
                 if item["type"] in ("revolute", "continuous", "prismatic")
             ]
+            if len(movable) > 6:
+                preferred = [
+                    item
+                    for item in movable
+                    if item["type"] == "prismatic"
+                    or re.fullmatch(r"link[1-6]", str(item.get("child") or ""))
+                    or re.fullmatch(r"carriage_[1-3]", str(item.get("child") or ""))
+                ]
+                movable = preferred or movable
             joints = [_joint_payload(item) for item in movable[:6]]
             source = "urdf"
             urdf_text = text
@@ -282,17 +386,22 @@ def resolve_kinematics(package: AasxPackage, parts: list[str]) -> dict[str, Any]
         urdf_text = synthesize_urdf(joints)
         warnings.append("Documentation에 URDF가 없어 링크 이름 기준 추정 관절축을 사용합니다.")
 
+    matched = [item["child"] for item in joints if item["child"] in parts]
     unmatched = [item["child"] for item in joints if item["child"] not in parts]
-    if source == "urdf" and unmatched:
+    if source == "urdf" and unmatched and not matched:
         warnings.append(
-            "URDF 링크 이름과 일치하는 STEP 파트가 없어 정지 형상으로 표시됩니다: " + ", ".join(unmatched)
+            "URDF 링크 이름과 일치하는 메시 파트가 없어 정지 형상으로 표시됩니다: " + ", ".join(unmatched)
+        )
+    elif source == "urdf" and unmatched and matched:
+        warnings.append(
+            "일부 URDF 링크에 메시가 없어 해당 링크는 비어 있습니다: " + ", ".join(unmatched[:8])
         )
     return {
         "source": source,
         "joints": joints,
         "urdfInfo": urdf_info,
         "urdfText": urdf_text,
-        "articulated": bool(joints) and not unmatched,
+        "articulated": bool(joints) and bool(matched),
         "warnings": warnings,
     }
 
@@ -317,6 +426,11 @@ def build_simulation_payload(
     axes = axis_bindings_from_package(package)
     if kinematics and not axes["bindings"]:
         warnings.append("RobotKinematicState Submodel에서 J1~J6 / TCP Property를 찾지 못했습니다.")
+    if mesh.get("meshSource") == "urdf":
+        warnings.append("URDF STL 파트로 시뮬레이션 메시를 구성했습니다.")
+    joint_count = len(kin["joints"])
+    has_prismatic = any((item.get("type") == "prismatic") for item in kin["joints"])
+    drive_default = "joint" if joint_count < 6 or has_prismatic else "tcp"
     return {
         "packageId": package.id,
         "hasKinematics": kinematics,
@@ -326,6 +440,7 @@ def build_simulation_payload(
         "meshUrl": simulation_mesh_url(root_path, package.id) if mesh_path else None,
         "urdfUrl": simulation_urdf_url(root_path, package.id) if kin["urdfText"] else None,
         "meshBytes": mesh.get("bytes") or 0,
+        "meshSource": mesh.get("meshSource"),
         "parts": parts,
         "joints": kin["joints"],
         "kinematicsSource": kin["source"],
@@ -333,7 +448,7 @@ def build_simulation_payload(
         "axisSubmodel": axes["submodelIdShort"],
         "axisBindings": axes["bindings"],
         "axisCandidates": axes["candidates"],
-        "driveDefault": "tcp",
+        "driveDefault": drive_default,
         "warnings": warnings,
         "error": mesh.get("error"),
         "documentationSubmodels": [sm.id_short for sm in find_documentation_submodels(package)],

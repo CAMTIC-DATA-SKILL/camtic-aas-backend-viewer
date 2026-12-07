@@ -207,7 +207,8 @@ function applyPose(q) {
   robotRoot?.updateWorldMatrix(true, true);
 }
 
-function shortestDelta(from, to) {
+function shortestDelta(from, to, joint) {
+  if (isPrismatic(joint)) return to - from;
   let d = to - from;
   while (d > Math.PI) d -= Math.PI * 2;
   while (d < -Math.PI) d += Math.PI * 2;
@@ -235,7 +236,7 @@ function stepMotion(now) {
   if (!state.motion.active || !state.chain.length) return;
   const t = state.motion.duration <= 0 ? 1 : clamp((now - state.motion.start) / state.motion.duration, 0, 1);
   const e = t * t * (3 - 2 * t);
-  const q = state.motion.from.map((a, i) => a + shortestDelta(a, state.motion.to[i]) * e);
+  const q = state.motion.from.map((a, i) => a + shortestDelta(a, state.motion.to[i], state.chain[i]) * e);
   state.displayAngles = q;
   applyPose(q);
   if (t >= 1) {
@@ -267,7 +268,28 @@ function fitCamera() {
   controls.update();
 }
 
-// URDF → urdf-loader 가 링크·관절 트리를 만들고, STEP 파트(월드 좌표, 0도 자세)를 같은 이름의 링크에 붙인다.
+function collectDriveJoints(robot) {
+  const all = [];
+  robot.traverse((node) => {
+    if (!node.isURDFJoint) return;
+    if (!["revolute", "continuous", "prismatic"].includes(node.jointType)) return;
+    all.push(node);
+  });
+  if (all.length <= 6) return all;
+  const preferred = all.filter((node) => {
+    const child = node.children.find((item) => item.isURDFLink);
+    const name = child?.name || "";
+    if (node.jointType === "prismatic") return true;
+    return /^link[1-6]$/.test(name) || /^carriage_[1-3]$/.test(name);
+  });
+  return (preferred.length ? preferred : all).slice(0, 6);
+}
+
+function isPrismatic(joint) {
+  return joint?.jointType === "prismatic" || joint?.node?.jointType === "prismatic";
+}
+
+// URDF → urdf-loader 가 링크·관절 트리를 만들고, STEP/URDF 파트(월드 좌표, 0도 자세)를 같은 이름의 링크에 붙인다.
 // 반환값: 이름이 맞는 링크가 하나라도 있어 관절 구동이 가능하면 true.
 function buildRobot(urdfText) {
   if (!robotRoot) return false;
@@ -280,10 +302,7 @@ function buildRobot(urdfText) {
   robotRoot.add(robot);
   robotRoot.updateWorldMatrix(true, true);
 
-  const movable = [];
-  robot.traverse((node) => {
-    if (node.isURDFJoint && (node.jointType === "revolute" || node.jointType === "continuous")) movable.push(node);
-  });
+  const movable = collectDriveJoints(robot);
 
   const placed = new Set();
   for (const [name, link] of Object.entries(robot.links)) {
@@ -302,15 +321,21 @@ function buildRobot(urdfText) {
     if (!placed.has(name)) robot.add(mesh);
   }
 
-  movable.slice(0, 6).forEach((node) => {
+  movable.forEach((node) => {
     node.ignoreLimits = true;
     node.setJointValue(0);
     const continuous = node.jointType === "continuous";
+    const prismatic = node.jointType === "prismatic";
+    const lower = prismatic ? (Number.isFinite(node.limit.lower) ? node.limit.lower : -0.2)
+      : (continuous ? -Math.PI : node.limit.lower);
+    const upper = prismatic ? (Number.isFinite(node.limit.upper) ? node.limit.upper : 0.2)
+      : (continuous ? Math.PI : node.limit.upper);
     state.chain.push({
       node,
+      jointType: node.jointType,
       axis: node.axis.clone().normalize(),
-      lower: continuous ? -Math.PI : node.limit.lower,
-      upper: continuous ? Math.PI : node.limit.upper,
+      lower,
+      upper,
     });
   });
   if (state.chain.length) {
@@ -328,8 +353,13 @@ function buildRobot(urdfText) {
     const slider = $(`sim-slide-${i}`);
     const joint = state.chain[i];
     if (!slider || !joint) continue;
-    slider.min = String((joint.lower * 180) / Math.PI);
-    slider.max = String((joint.upper * 180) / Math.PI);
+    if (isPrismatic(joint)) {
+      slider.min = String((joint.lower || 0) * 1000);
+      slider.max = String((joint.upper || 0) * 1000);
+    } else {
+      slider.min = String((joint.lower * 180) / Math.PI);
+      slider.max = String((joint.upper * 180) / Math.PI);
+    }
   }
   clearTrace();
   applyPose(state.angles);
@@ -395,12 +425,20 @@ function driveSelect() {
   return $("sim-drive")?.value || "tcp";
 }
 
-function jointValuesToRad(values) {
-  const scale = $("sim-joint-unit")?.value === "rad" ? 1 : Math.PI / 180;
-  return values.map((angle, i) => {
+function jointValuesToDrive(values) {
+  const unit = $("sim-joint-unit")?.value || "deg";
+  return values.map((raw, i) => {
     const sign = Number($(`sim-sign-${i}`)?.value || 1);
-    const zero = rad(num($(`sim-zero-${i}`)?.value) ?? 0);
-    return sign * angle * scale + zero;
+    const zeroRaw = num($(`sim-zero-${i}`)?.value) ?? 0;
+    const joint = state.chain[i];
+    if (isPrismatic(joint)) {
+      // prismatic: deg UI = mm→m, rad UI = m 그대로
+      const scale = unit === "rad" ? 1 : 0.001;
+      const zero = unit === "rad" ? zeroRaw : zeroRaw * 0.001;
+      return sign * raw * scale + zero;
+    }
+    const scale = unit === "rad" ? 1 : Math.PI / 180;
+    return sign * raw * scale + rad(zeroRaw);
   });
 }
 
@@ -543,10 +581,18 @@ function updateToolOffset() {
 
 function syncSliders() {
   for (let i = 0; i < 6; i += 1) {
-    const degrees = ((state.displayAngles[i] ?? 0) * 180) / Math.PI;
+    const joint = state.chain[i];
+    const value = state.displayAngles[i] ?? 0;
     const label = $(`sim-jval-${i}`);
-    if (label) label.textContent = `${degrees.toFixed(1)}°`;
     const slider = $(`sim-slide-${i}`);
+    if (isPrismatic(joint)) {
+      const mm = value * 1000;
+      if (label) label.textContent = `${mm.toFixed(1)} mm`;
+      if (slider && document.activeElement !== slider) slider.value = String(mm);
+      continue;
+    }
+    const degrees = (value * 180) / Math.PI;
+    if (label) label.textContent = `${degrees.toFixed(1)}°`;
     if (slider && document.activeElement !== slider) slider.value = String(degrees);
   }
 }
@@ -697,8 +743,8 @@ function driveFromState() {
   if (state.mode === "live" && online && state.chain.length) {
     const mode = driveSelect();
     if (jointOK && (mode === "joint" || mode === "auto")) {
-      setPose(jointValuesToRad(joints));
-      setFocusStatus("실제 Joint 6축 구동");
+      setPose(jointValuesToDrive(joints));
+      setFocusStatus(`실제 Joint ${state.chain.length}축 구동`);
     } else if (positionOK && (mode === "tcp" || mode === "auto")) {
       const result = inverseKinematics(state.desired.p, state.desired.q);
       if (result.q) setPose(result.q);
@@ -724,14 +770,16 @@ function ingest(payload) {
 function demoLoop() {
   if (state.mode !== "demo") return;
   const t = performance.now() / 1000;
-  const q = [
-    0.35 * Math.sin(t * 0.5),
-    -0.3 * Math.sin(t * 0.65),
-    0.3 * Math.sin(t * 0.6 + 0.7),
-    0.6 * Math.sin(t * 0.9),
-    0.3 * Math.sin(t * 0.95),
-    0.85 * Math.sin(t * 0.75),
-  ];
+  const waves = [0.35, -0.3, 0.3, 0.6, 0.3, 0.85];
+  const q = state.chain.map((joint, i) => {
+    if (isPrismatic(joint)) {
+      const span = Math.max(0.01, Math.abs((joint.upper || 0) - (joint.lower || 0)) * 0.35);
+      const mid = ((joint.lower || 0) + (joint.upper || 0)) / 2;
+      return mid + span * Math.sin(t * (0.55 + i * 0.07));
+    }
+    return (waves[i] ?? 0.3) * Math.sin(t * (0.5 + i * 0.08) + i * 0.4);
+  });
+  while (q.length < 6) q.push(0);
   if (state.chain.length) setPose(q);
   state.demoTimer = setTimeout(demoLoop, 200);
 }
@@ -1065,12 +1113,17 @@ function setFocusButton(open) {
 function onManualJoint(index, value) {
   if (!state.chain.length) {
     const slider = $(`sim-slide-${index}`);
-    if (slider) slider.value = String(((state.displayAngles[index] ?? 0) * 180) / Math.PI);
+    if (slider) {
+      const joint = state.chain[index];
+      const current = state.displayAngles[index] ?? 0;
+      slider.value = String(isPrismatic(joint) ? current * 1000 : (current * 180) / Math.PI);
+    }
     return;
   }
   const pose = state.displayAngles.slice();
   while (pose.length < 6) pose.push(0);
-  pose[index] = rad(Number(value));
+  const joint = state.chain[index];
+  pose[index] = isPrismatic(joint) ? Number(value) * 0.001 : rad(Number(value));
   setPose(pose, { snap: true });
   setFocusStatus("수동 관절");
   refreshKpis();

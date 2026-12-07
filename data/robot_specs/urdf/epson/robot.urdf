@@ -1,0 +1,125 @@
+<?xml version='1.0' encoding='utf-8'?>
+<robot name="(URDF)epson_ls6_700">
+    <link name="base_link">
+        <inertial>
+            <origin xyz="-4.775105889184882e-06 0.040604616965064094 0.0854303762151717" rpy="0.0 0.0 0.0" />
+            <mass value="32.67930445299503" />
+            <inertia ixx="0.17921452215121508" iyy="0.12877405861687016" izz="0.13990119554509164" ixy="1.4598543075463843e-05" iyz="0.004142269782180588" ixz="-2.6258501624967873e-07" />
+        </inertial>
+        <visual name="base_link_visual">
+            <origin xyz="0.0 0.0 0.0" rpy="0.0 0.0 0.0" />
+            <geometry>
+                <mesh filename="meshes/base_link.stl" scale="0.001 0.001 0.001" />
+            </geometry>
+        </visual>
+        <collision name="base_link_collision">
+            <origin xyz="0.0 0.0 0.0" rpy="0.0 0.0 0.0" />
+            <geometry>
+                <mesh filename="meshes/base_link.stl" scale="0.001 0.001 0.001" />
+            </geometry>
+        </collision>
+    </link>
+    <link name="link1">
+        <inertial>
+            <origin xyz="-2.2916748102477447e-12 -0.20188672636582083 0.024144241241616984" rpy="0.0 -0.0 0.0" />
+            <mass value="21.364814244759692" />
+            <inertia ixx="0.48611201993654873" iyy="0.023829145442348376" izz="0.5007897367935957" ixy="9.395839556718238e-12" iyz="0.0002982814814415091" ixz="3.974112881740039e-14" />
+        </inertial>
+        <visual name="link1_visual">
+            <origin xyz="0.0 0.0 -0.179" rpy="0.0 -0.0 0.0" />
+            <geometry>
+                <mesh filename="meshes/link1.stl" scale="0.001 0.001 0.001" />
+            </geometry>
+        </visual>
+        <collision name="link1_collision">
+            <origin xyz="0.0 0.0 -0.179" rpy="0.0 -0.0 0.0" />
+            <geometry>
+                <mesh filename="meshes/link1.stl" scale="0.001 0.001 0.001" />
+            </geometry>
+        </collision>
+    </link>
+    <link name="link2">
+        <inertial>
+            <origin xyz="7.765606155314049e-09 -0.11850115353453176 0.07430964742300666" rpy="0.0 -0.0 0.0" />
+            <mass value="51.24313570254704" />
+            <inertia ixx="0.6413313302229113" iyy="0.17863563744479638" izz="0.5658979897037408" ixy="1.2105229802364981e-08" iyz="-0.05979604420496365" ixz="1.2024519701093848e-08" />
+        </inertial>
+        <visual name="link2_visual">
+            <origin xyz="-1.2654871169082002e-15 0.4249999999451703 -0.24" rpy="2.617355150604629e-17 1.7807337237384666e-17 0.0" />
+            <geometry>
+                <mesh filename="meshes/link2.stl" scale="0.001 0.001 0.001" />
+            </geometry>
+        </visual>
+        <collision name="link2_collision">
+            <origin xyz="-1.2654871169082002e-15 0.4249999999451703 -0.24" rpy="2.617355150604629e-17 1.7807337237384666e-17 0.0" />
+            <geometry>
+                <mesh filename="meshes/link2.stl" scale="0.001 0.001 0.001" />
+            </geometry>
+        </collision>
+    </link>
+    <link name="link3">
+        <inertial>
+            <origin xyz="-4.9061576204023775e-12 -2.1672974526154575e-12 0.09500000000231491" rpy="0.0 -0.0 0.0" />
+            <mass value="0.2295985867042253" />
+            <inertia ixx="0.0006935216643905451" iyy="0.0006935216643894973" izz="5.625165375305885e-06" ixy="-2.7609670210465456e-19" iyz="4.440892098500626e-16" ixz="-1.0974246343621306e-17" />
+        </inertial>
+        <visual name="link3_visual">
+            <origin xyz="0.0 -0.7000000000000001 0.39299999999999996" rpy="3.141592653589793 -0.0 0.0" />
+            <geometry>
+                <mesh filename="meshes/link3.stl" scale="0.001 0.001 0.001" />
+            </geometry>
+        </visual>
+        <collision name="link3_collision">
+            <origin xyz="0.0 -0.7000000000000001 0.39299999999999996" rpy="3.141592653589793 -0.0 0.0" />
+            <geometry>
+                <mesh filename="meshes/link3.stl" scale="0.001 0.001 0.001" />
+            </geometry>
+        </collision>
+    </link>
+    <link name="link4">
+        <inertial>
+            <origin xyz="4.6874515752398294e-05 -6.6026983876099625e-06 -0.15374132756013847" rpy="0.0 -0.0 0.0" />
+            <mass value="0.6567414322914312" />
+            <inertia ixx="0.012083346517146376" iyy="0.012082911428576038" izz="7.251147400799685e-05" ixy="-2.1004209432327957e-10" iyz="8.359033802918248e-07" ixz="1.7045808386454534e-07" />
+        </inertial>
+        <visual name="link4_visual">
+            <origin xyz="0.0 -0.7000000000000001 0.203" rpy="3.141592653589793 -0.0 0.0" />
+            <geometry>
+                <mesh filename="meshes/link4.stl" scale="0.001 0.001 0.001" />
+            </geometry>
+        </visual>
+        <collision name="link4_collision">
+            <origin xyz="0.0 -0.7000000000000001 0.203" rpy="3.141592653589793 -0.0 0.0" />
+            <geometry>
+                <mesh filename="meshes/link4.stl" scale="0.001 0.001 0.001" />
+            </geometry>
+        </collision>
+    </link>
+    <joint name="base_link_Revolute-1" type="revolute">
+        <origin xyz="0.0 0.0 0.179" rpy="0.0 -0.0 0.0" />
+        <parent link="base_link" />
+        <child link="link1" />
+        <axis xyz="0.0 0.0 1.0" />
+        <limit lower="-2.303835" upper="2.303835" effort="1000000" velocity="1000000" />
+    </joint>
+    <joint name="link1_Revolute-2" type="revolute">
+        <origin xyz="0.0 -0.425 0.06100000000000001" rpy="0.0 -0.0 0.0" />
+        <parent link="link1" />
+        <child link="link2" />
+        <axis xyz="0.0 0.0 1.0" />
+        <limit lower="-2.617994" upper="2.617994" effort="1000000" velocity="1000000" />
+    </joint>
+    <joint name="link2_Slider-3" type="prismatic">
+        <origin xyz="0.0 -0.275 0.15299999999999997" rpy="3.141592653589793 -0.0 0.0" />
+        <parent link="link2" />
+        <child link="link3" />
+        <axis xyz="0.0 -0.0 1.0" />
+        <limit lower="0.0" upper="0.15" effort="1000000" velocity="1000000" />
+    </joint>
+    <joint name="link3_Revolute-4" type="continuous">
+        <origin xyz="0.0 0.0 0.18999999999999997" rpy="0.0 -0.0 0.0" />
+        <parent link="link3" />
+        <child link="link4" />
+        <axis xyz="0.0 0.0 1.0" />
+    </joint>
+</robot>
